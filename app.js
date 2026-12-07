@@ -1,11 +1,16 @@
-const PRIORITY = ['P2-F03', 'P2-F27', 'P2-F28', 'P2-F29', 'P2-F30', 'P2-F34', 'P2-F48', 'P2-F52', 'P2-F02', 'P2-F05', 'P2-F08', 'P2-F14', 'P2-F17', 'P2-F33', 'P2-F39'];
-const DAY_IDS = {
-  '27': ['P1-E01-Q01', 'P1-E01-Q02', 'P1-E01-Q03', 'P1-E01-Q04', 'P1-E01-Q05', 'P1-E03-Q01', 'P1-E03-Q03', 'P1-E03-Q05', 'P1-E02-Q05', 'P1-E02-Q14', 'P2-R18', 'P2-N15', 'P3-R18-Q01', 'P3-R18-Q04', 'P3-N15-Q01', 'P3-N15-Q03'],
-  '28': ['P2-R18', 'P2-N15', 'P2-R16', 'P2-R25', 'P2-N10', 'P1-R15-Q03', 'P1-N01-Q01', 'P1-N01-Q03', 'P1-R05-Q01', 'P3-R16-Q01', 'P3-R16-Q02', 'P3-N10-Q01', 'P3-N10-Q02', 'P3-R25-Q04'],
-  '29': ['P1-F06-Q01', 'P1-F11-Q01', 'P1-F13-Q01', 'P1-F14-Q05', 'P1-F15-Q02', 'P1-F16-Q01', 'P2-F03', 'P2-F27', 'P2-F28', 'P2-F29', 'P2-F30', 'P2-F34', 'P2-F48', 'P2-F52', 'P2-F02', 'P2-F05', 'P2-F08', 'P2-F14', 'P3-F03-Q02', 'P3-F28-Q04', 'P3-F29-Q05', 'P3-F30-Q05'],
-  '30': ['P1-F18-Q01', 'P1-F20-Q03', 'P1-F19-Q02', 'P1-F17-Q01', 'P2-F02', 'P2-F17', 'P2-F33', 'P2-F39', 'P3-F01-Q06', 'P3-F03-Q03', 'P3-F17-Q01', 'P3-F39-Q06'],
-};
-
+let schedule = [];
+const dateSelect = document.querySelector('#planDate');
+function todayInPlan() {
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+  return schedule.find(d => d.date === today) || (today < schedule[0].date ? schedule[0] : schedule.at(-1));
+}
+function markKey(date, id) { return 'speaking-practice:' + date + ':' + id; }
+function refreshProgress() {
+  const day = schedule.find(d => d.date === state.day);
+  if (!day) return;
+  const done = day.ids.filter(id => localStorage.getItem(markKey(day.date,id)) === '1').length;
+  document.querySelector('#dayProgress').textContent = '本机已完成 ' + done + ' / ' + day.ids.length + ' 题';
+}
 const els = {
   list: document.querySelector('#questionList'),
   detail: document.querySelector('#readerContent'),
@@ -124,9 +129,8 @@ function refreshVoices() {
 function getCandidates() {
   let candidates;
   if (state.day) {
-    candidates = DAY_IDS[state.day].map(id => state.byId.get(id)).filter(Boolean);
-  } else if (state.filter === 'priority') {
-    candidates = PRIORITY.map(id => state.byId.get(id)).filter(Boolean);
+    candidates = schedule.find(d => d.date === state.day).ids.map(id => state.byId.get(id)).filter(Boolean);
+
   } else if (state.filter === 'all') {
     candidates = state.items;
   } else {
@@ -170,6 +174,21 @@ function renderList() {
       speak(item.answer);
     });
     row.append(pick, play);
+    if (state.day) {
+      const label = el('label', 'practice-check');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      const key = markKey(state.day, item.id);
+      box.checked = localStorage.getItem(key) === '1';
+      box.setAttribute('aria-label', '标记完成 ' + item.id);
+      box.addEventListener('change', () => {
+        if (box.checked) localStorage.setItem(key, '1');
+        else localStorage.removeItem(key);
+        refreshProgress();
+      });
+      label.append(box, '已练');
+      row.append(label);
+    }
     fragment.append(row);
   });
   els.list.append(fragment);
@@ -296,7 +315,7 @@ function selectItem(id, scroll = false) {
   if (!item) return;
   stopSpeech();
   state.selectedId = id;
-  if (location.hash.slice(1) !== id) history.replaceState(null, '', `#${id}`);
+  if (!state.day && location.hash.slice(1) !== id) history.replaceState(null, '', `#${id}`);
   renderList();
   renderDetail(item);
   if (scroll && matchMedia('(max-width: 960px)').matches) {
@@ -306,15 +325,24 @@ function selectItem(id, scroll = false) {
 
 function setFilter(filter, day = null) {
   stopSpeech();
+  if (filter === 'priority' && !day) day = dateSelect.value || todayInPlan().date;
+  state.query = ''; els.search.value = '';
   state.filter = filter;
   state.day = day;
   state.visible = 80;
   document.querySelectorAll('.filter-tab').forEach(button => {
-    const active = !day && button.dataset.filter === filter;
+    const active = button.dataset.filter === filter;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
   });
-  document.querySelectorAll('.day-button').forEach(button => button.classList.toggle('active', button.dataset.day === day));
+  document.querySelector('.day-strip').hidden = !day;
+  if (day) {
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    dateSelect.value = day;
+    const entry = schedule.find(d => d.date === day);
+    document.querySelector('#dayGuide').textContent = entry.minutes + ' 分钟 · ' + entry.guide;
+    refreshProgress();
+  }
   renderList();
   const first = getCandidates()[0];
   if (first) selectItem(first.id);
@@ -325,6 +353,11 @@ async function init() {
     const response = await fetch('./data.json?v=20261029-final');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
+    const planResponse = await fetch('./schedule.json?v=20261208');
+    if (!planResponse.ok) throw new Error('计划载入失败');
+    schedule = await planResponse.json();
+    for (const day of schedule) dateSelect.add(new Option(day.date.slice(5).replace('-', '/') + '　' + day.title, day.date));
+    dateSelect.value = todayInPlan().date;
     state.items = data.items;
     state.byId = new Map(state.items.map(item => [item.id, item]));
     if (data.items.length !== 502 || data.counts.p1 !== 204 || data.counts.p2 !== 53 || data.counts.p3 !== 245) {
@@ -338,10 +371,7 @@ async function init() {
       setFilter(state.filter);
       selectItem(hashId);
     } else {
-      const today = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' }).format(new Date());
-      const match = today.match(/^10\/(27|28|29|30)$/);
-      if (match) setFilter('priority', match[1]);
-      else setFilter('priority');
+      setFilter('priority', todayInPlan().date);
     }
     if ('speechSynthesis' in window) {
       refreshVoices();
@@ -354,7 +384,8 @@ async function init() {
 }
 
 document.querySelectorAll('.filter-tab').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.filter)));
-document.querySelectorAll('.day-button').forEach(button => button.addEventListener('click', () => setFilter('priority', button.dataset.day)));
+dateSelect.addEventListener('change', () => setFilter('priority', dateSelect.value));
+document.querySelector('#todayBtn').addEventListener('click', () => setFilter('priority', todayInPlan().date));
 els.search.addEventListener('input', event => { state.query = event.target.value.trim(); state.visible = 80; renderList(); });
 els.loadMore.addEventListener('click', () => { state.visible += 80; renderList(); });
 window.addEventListener('hashchange', () => {

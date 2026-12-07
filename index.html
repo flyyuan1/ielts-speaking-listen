@@ -9,7 +9,7 @@
   <title>雅思口语随听练习</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d3d50'/%3E%3Cpath d='M18 17h28v5H18zm0 12h20v5H18zm0 12h28v5H18z' fill='%23f6e2ad'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
-  <script src="./app.js?v=20261029-final" defer></script>
+  <script src="./app.js?v=20261208" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -18,11 +18,11 @@
         <span class="brand-mark" aria-hidden="true">SP</span>
         <span><strong>Speaking Pocket</strong><small>雅思口语随听练习</small></span>
       </a>
-      <div class="header-note">最终版大陆题库 <span class="header-dot"></span> 10 月 30 日下午考试</div>
+      <div class="header-note">最终版大陆题库 <span class="header-dot"></span> 12 月 22 日口语复考</div>
     </header>
 
     <section class="hero" aria-labelledby="hero-title">
-      <p class="eyebrow">LISTEN · REPEAT · SPEAK</p>
+      
       <h1 id="hero-title">点开一道题，<br><em>听一遍，再自己说。</em></h1>
       <p class="hero-copy">P1、P2、P3 的英文答案都能播放。先听清节奏，再遮住答案，按自己的话复述。</p>
       <div class="hero-stats" aria-label="题库数量">
@@ -36,14 +36,14 @@
       <section class="library" aria-labelledby="library-title">
         <div class="panel-heading">
           <div>
-            <p class="section-kicker">YOUR LIBRARY</p>
+            
             <h2 id="library-title">选择练习题</h2>
           </div>
           <span id="resultCount" class="result-count" aria-live="polite">载入中</span>
         </div>
 
         <div class="filter-tabs" role="group" aria-label="题目范围">
-          <button type="button" class="filter-tab active" data-filter="priority" aria-pressed="true">考前重点</button>
+          <button type="button" class="filter-tab active" data-filter="priority" aria-pressed="true">按日练</button>
           <button type="button" class="filter-tab" data-filter="1" aria-pressed="false">P1</button>
           <button type="button" class="filter-tab" data-filter="2" aria-pressed="false">P2</button>
           <button type="button" class="filter-tab" data-filter="3" aria-pressed="false">P3</button>
@@ -56,10 +56,10 @@
           <input id="searchInput" type="search" placeholder="搜题号、主题或关键词…" autocomplete="off">
         </label>
 
-        <div class="day-strip" aria-label="最后两天重点">
-          <span class="day-strip-label">按天练</span>
-          <button type="button" class="day-button" data-day="29">29日补题</button>
-          <button type="button" class="day-button" data-day="30">30日上午</button>
+        <div class="day-strip" aria-label="每日练习计划">
+          <label for="planDate">练习日期</label><select id="planDate"></select>
+          <button type="button" class="day-button" id="todayBtn">今天</button>
+          <p id="dayGuide"></p><span id="dayProgress" aria-live="polite"></span>
         </div>
 
         <div id="questionList" class="question-list" aria-label="题目列表"></div>
@@ -74,7 +74,7 @@
     </main>
 
     <footer class="site-footer">
-      <p>按 2026 年 9-12 月最终版大陆题库整理，10 月 29 日更新。中文要点用来理解，练习时尽量用自己的英语表达。</p>
+      <p>按 2026 年 9-12 月最终版大陆题库整理，12 月 8 日更新。中文要点用来理解，练习时尽量用自己的英语表达。</p>
       <p>朗读使用你设备上的英文语音；不同手机和浏览器的声音会有所不同。</p>
     </footer>
   </div>

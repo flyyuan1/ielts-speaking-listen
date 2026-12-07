@@ -176,3 +176,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   html { scroll-behavior: auto; }
   * { transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+.day-strip[hidden] {display:none}
+#planDate {max-width:100%;font:inherit;color:var(--ink);background:white;border:1px solid var(--line);border-radius:8px;padding:6px}
+#dayGuide {flex-basis:100%;margin:2px 0;font-size:.9rem;line-height:1.5}
+#dayProgress {font-size:.85rem;color:#23594b}
+.practice-check {display:flex;align-items:center;gap:5px;grid-column:1/-1;font-size:.82rem;padding:3px 10px;cursor:pointer}
+.practice-check input {accent-color:#266155;width:17px;height:17px}
