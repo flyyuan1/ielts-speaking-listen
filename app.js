@@ -16,13 +16,12 @@ const els = {
   detail: document.querySelector('#readerContent'),
   search: document.querySelector('#searchInput'),
   count: document.querySelector('#resultCount'),
-  loadMore: document.querySelector('#loadMore'),
   toast: document.querySelector('#toast'),
 };
 
 const state = {
   items: [], byId: new Map(), filter: 'priority', day: null,
-  query: '', visible: 80, selectedId: null, voices: [],
+  query: '', selectedId: null, voices: [],
   rate: Number(localStorage.getItem('speaking-rate')) || 0.9,
   questionVoiceName: localStorage.getItem('speaking-question-voice') || '',
   answerVoiceName: localStorage.getItem('speaking-answer-voice') ?? localStorage.getItem('speaking-voice') ?? '',
@@ -146,53 +145,77 @@ function getCandidates() {
   return candidates;
 }
 
-function renderList() {
-  const candidates = getCandidates();
-  const visible = candidates.slice(0, state.visible);
-  els.count.textContent = `${candidates.length} 题`;
-  els.list.replaceChildren();
-  if (!candidates.length) {
-    els.list.append(el('div', 'empty-list', '没有找到对应题目。可以换个关键词或切到“全部”。'));
-  }
-  const fragment = document.createDocumentFragment();
-  visible.forEach(item => {
-    const row = el('div', 'question-row' + (item.id === state.selectedId ? ' selected' : ''));
-    const pick = el('button', 'question-pick');
-    pick.type = 'button';
-    pick.setAttribute('aria-label', `打开 ${item.id} ${item.topic}`);
-    const meta = el('span', 'row-meta');
-    meta.append(el('span', 'row-id', item.id), el('span', 'row-part', `Part ${item.part}`));
-    pick.append(meta, el('span', 'row-title', item.part === 2 ? item.topic : item.question),
-      el('span', 'row-subtitle', item.part === 2 ? item.question : item.topic));
-    pick.addEventListener('click', () => selectItem(item.id, true));
-    const play = el('button', 'row-play', '▶');
-    play.type = 'button';
-    play.title = '播放英文答案';
-    play.setAttribute('aria-label', `播放 ${item.id} 的英文答案`);
-    play.addEventListener('click', () => {
-      selectItem(item.id, true);
-      speak(item.answer);
-    });
-    row.append(pick, play);
-    if (state.day) {
-      const label = el('label', 'practice-check');
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      const key = markKey(state.day, item.id);
-      box.checked = localStorage.getItem(key) === '1';
-      box.setAttribute('aria-label', '标记完成 ' + item.id);
-      box.addEventListener('change', () => {
-        if (box.checked) localStorage.setItem(key, '1');
-        else localStorage.removeItem(key);
-        refreshProgress();
-      });
-      label.append(box, '已练');
-      row.append(label);
-    }
-    fragment.append(row);
+function questionRow(item) {
+  const row = el('div', 'question-row' + (item.id === state.selectedId ? ' selected' : ''));
+  row.dataset.id = item.id;
+  const pick = el('button', 'question-pick');
+  pick.type = 'button';
+  pick.setAttribute('aria-label', `打开 ${item.id} ${item.topic}`);
+  const meta = el('span', 'row-meta');
+  meta.append(el('span', 'row-id', item.id), el('span', 'row-part', `Part ${item.part}`));
+  pick.append(meta, el('span', 'row-title', item.part === 2 ? item.topic : item.question),
+    el('span', 'row-subtitle', item.part === 2 ? item.question : item.topic));
+  pick.addEventListener('click', () => selectItem(item.id, true));
+  const play = el('button', 'row-play', '▶');
+  play.type = 'button';
+  play.title = '播放英文答案';
+  play.setAttribute('aria-label', `播放 ${item.id} 的英文答案`);
+  play.addEventListener('click', () => {
+    selectItem(item.id, true);
+    speak(item.answer);
   });
-  els.list.append(fragment);
-  els.loadMore.hidden = candidates.length <= state.visible;
+  row.append(pick, play);
+  if (state.day) {
+    const label = el('label', 'practice-check');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    const key = markKey(state.day, item.id);
+    box.checked = localStorage.getItem(key) === '1';
+    box.setAttribute('aria-label', '标记完成 ' + item.id);
+    box.addEventListener('change', () => {
+      if (box.checked) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
+      refreshProgress();
+    });
+    label.append(box, '已练');
+    row.append(label);
+  }
+  return row;
+}
+
+function renderList() {
+  const items = getCandidates();
+  const groups = new Map();
+  const fragment = document.createDocumentFragment();
+  for (const item of items) {
+    const row = questionRow(item);
+    if (state.day || item.part === 2) {
+      fragment.append(row);
+      continue;
+    }
+    const key = item.id.split('-Q')[0];
+    let group = groups.get(key);
+    if (!group) {
+      const details = el('details', 'topic-group');
+      const summary = el('summary', 'topic-heading');
+      const title = state.filter === 'all' ? `P${item.part} · ${item.topic}` : item.topic;
+      const count = el('span', 'topic-count');
+      summary.append(el('span', 'topic-title', title), count);
+      details.append(summary);
+      details.open = Boolean(state.query);
+      fragment.append(details);
+      group = { details, count, size: 0 };
+      groups.set(key, group);
+    }
+    group.details.append(row);
+    group.size++;
+  }
+  for (const group of groups.values()) group.count.textContent = group.size + ' 题';
+  const topicCount = groups.size && state.filter !== 'all' ? groups.size + ' 个主题 · ' : '';
+  els.count.textContent = topicCount + items.length + ' 题';
+  if (!items.length) fragment.append(el('div', 'empty-list', '没有找到对应题目。可以换个关键词或切到“全部”。'));
+  els.list.replaceChildren(fragment);
+  els.list.scrollTop = 0;
 }
 
 function renderDetail(item) {
@@ -316,7 +339,9 @@ function selectItem(id, scroll = false) {
   stopSpeech();
   state.selectedId = id;
   if (!state.day && location.hash.slice(1) !== id) history.replaceState(null, '', `#${id}`);
-  renderList();
+  els.list.querySelector('.question-row.selected')?.classList.remove('selected');
+  const row = els.list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+  row?.classList.add('selected');
   renderDetail(item);
   if (scroll && matchMedia('(max-width: 960px)').matches) {
     document.querySelector('.reader').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -329,7 +354,6 @@ function setFilter(filter, day = null) {
   state.query = ''; els.search.value = '';
   state.filter = filter;
   state.day = day;
-  state.visible = 80;
   document.querySelectorAll('.filter-tab').forEach(button => {
     const active = button.dataset.filter === filter;
     button.classList.toggle('active', active);
@@ -369,6 +393,8 @@ async function init() {
     if (hashId && state.byId.has(hashId)) {
       state.filter = String(state.byId.get(hashId).part);
       setFilter(state.filter);
+      const group = els.list.querySelector(`[data-id="${CSS.escape(hashId)}"]`)?.closest('details');
+      if (group) group.open = true;
       selectItem(hashId);
     } else {
       setFilter('priority', todayInPlan().date);
@@ -386,8 +412,7 @@ async function init() {
 document.querySelectorAll('.filter-tab').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.filter)));
 dateSelect.addEventListener('change', () => setFilter('priority', dateSelect.value));
 document.querySelector('#todayBtn').addEventListener('click', () => setFilter('priority', todayInPlan().date));
-els.search.addEventListener('input', event => { state.query = event.target.value.trim(); state.visible = 80; renderList(); });
-els.loadMore.addEventListener('click', () => { state.visible += 80; renderList(); });
+els.search.addEventListener('input', event => { state.query = event.target.value.trim(); renderList(); });
 window.addEventListener('hashchange', () => {
   const id = decodeURIComponent(location.hash.slice(1));
   if (state.byId.has(id) && id !== state.selectedId) selectItem(id);
