@@ -374,7 +374,7 @@ function setFilter(filter, day = null) {
 
 async function init() {
   try {
-    const response = await fetch('./data.json?v=20261029-final');
+    const response = await fetch('./data.json?v=20261211-study');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
     const planResponse = await fetch('./schedule.json?v=20261208');
@@ -384,7 +384,7 @@ async function init() {
     dateSelect.value = todayInPlan().date;
     state.items = data.items;
     state.byId = new Map(state.items.map(item => [item.id, item]));
-    if (data.items.length !== 502 || data.counts.p1 !== 204 || data.counts.p2 !== 53 || data.counts.p3 !== 245) {
+    if (data.items.length !== 503 || data.counts.p1 !== 205 || data.counts.p2 !== 53 || data.counts.p3 !== 245) {
       throw new Error('题库条目数量不正确');
     }
     const originalHashId = decodeURIComponent(location.hash.slice(1));
