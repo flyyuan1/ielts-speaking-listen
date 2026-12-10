@@ -1,4 +1,27 @@
 let schedule = [];
+let activeDay = null;
+const offlineKey = 'speaking-p1-completed-202612';
+
+function dailyPlan(entry) {
+  if (!entry.phase) return entry;
+  const p1 = state.items.filter(item => item.part === 1);
+  const remaining = localStorage.getItem(offlineKey) === '1' ? [] : p1.filter(item =>
+    !schedule.some(day => localStorage.getItem(markKey(day.date, item.id)) === '1'));
+  const yesterday = schedule[schedule.indexOf(entry) - 1];
+  if (!remaining.length) {
+    if (entry.phase === 'discussion') return entry;
+    const card = entry.ids.find(id => id.startsWith('P2-'));
+    const follow = state.items.filter(item => item.id.startsWith(card.replace('P2-', 'P3-') + '-Q')).map(item => item.id);
+    return {...entry, ids: [...entry.review, card, ...follow],
+      guide: 'P1 已练完。先复答昨日小问，回忆昨天题卡的三个关键词，再练今天的一张 P2 和同主题 P3。'};
+  }
+  if (entry.phase === 'foundation') return entry;
+  const practiced = state.items.filter(item => item.part === 1 && localStorage.getItem(markKey(yesterday.date, item.id)) === '1');
+  const review = practiced.slice(-2).map(item => item.id);
+  const card = entry.ids.find(id => id.startsWith('P2-'));
+  return {...entry, catchingUp: true, review, ids: [...review, ...remaining.map(item => item.id), card],
+    guide: 'P1 还有 ' + remaining.length + ' 问待完成。先回顾昨天练过的小问和题卡关键词，按主题补漏，再讲今天的一张 P2。练完 P1 后进入 P2＋P3。'};
+}
 const dateSelect = document.querySelector('#planDate');
 function todayInPlan() {
   const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
@@ -6,7 +29,7 @@ function todayInPlan() {
 }
 function markKey(date, id) { return 'speaking-practice:' + date + ':' + id; }
 function refreshProgress() {
-  const day = schedule.find(d => d.date === state.day);
+  const day = activeDay;
   if (!day) return;
   const done = day.ids.filter(id => localStorage.getItem(markKey(day.date,id)) === '1').length;
   document.querySelector('#dayProgress').textContent = '本机已完成 ' + done + ' / ' + day.ids.length + ' 题';
@@ -128,7 +151,7 @@ function refreshVoices() {
 function getCandidates() {
   let candidates;
   if (state.day) {
-    candidates = schedule.find(d => d.date === state.day).ids.map(id => state.byId.get(id)).filter(Boolean);
+    candidates = activeDay.ids.map(id => state.byId.get(id)).filter(Boolean);
 
   } else if (state.filter === 'all') {
     candidates = state.items;
@@ -176,6 +199,9 @@ function questionRow(item) {
       if (box.checked) localStorage.setItem(key, '1');
       else localStorage.removeItem(key);
       refreshProgress();
+      if (box.checked && item.part === 1 && !activeDay.ids.some(id => id.startsWith('P3-')) && dailyPlan(schedule.find(d => d.date === state.day)).ids.some(id => id.startsWith('P3-'))) {
+        setFilter('priority', state.day);
+      }
     });
     label.append(box, '已练');
     row.append(label);
@@ -187,12 +213,14 @@ function renderList() {
   const items = getCandidates();
   const groups = new Map();
   const fragment = document.createDocumentFragment();
-  let previousPart = null;
+  let previousLabel = '';
   for (const item of items) {
-    if (state.day && item.part !== previousPart) {
-      const labels = ['P1 · 话题连答', 'P2 · 一张题卡', 'P3 · 同主题追问'];
-      fragment.append(el('h3', 'daily-part', labels[item.part - 1]));
-      previousPart = item.part;
+    if (state.day) {
+      const label = activeDay.review?.includes(item.id) ? '昨日复习 · 闭卷再答'
+        : item.part === 1 ? 'P1 · ' + item.topic
+        : item.part === 2 ? 'P2 · 一张题卡' : 'P3 · 同主题追问';
+      if (label !== previousLabel) fragment.append(el('h3', 'daily-part', label));
+      previousLabel = label;
     }
     const row = questionRow(item);
     if (state.day || item.part === 2) {
@@ -224,6 +252,28 @@ function renderList() {
   els.list.scrollTop = 0;
 }
 
+// Keep punctuation and spaces as text so listening and copying use the same sentence.
+function addWordPlayback(node, kind) {
+  const text = node.textContent;
+  const sentences = typeof Intl.Segmenter === 'function'
+    ? Array.from(new Intl.Segmenter('en', {granularity: 'sentence'}).segment(text), part => part.segment)
+    : text.match(/[^.!?]+(?:[.!?]+|$)\s*/g) || [text];
+  const fragment = document.createDocumentFragment();
+  for (const sentence of sentences) {
+    let pos = 0;
+    for (const match of sentence.matchAll(/[A-Za-z0-9]+(?:['’‐‑-][A-Za-z0-9]+)*/g)) {
+      fragment.append(sentence.slice(pos, match.index));
+      const word = el('button', 'speech-word', match[0]);
+      word.type = 'button';
+      word.addEventListener('click', () => speak(sentence.slice(match.index).trimEnd(), kind));
+      fragment.append(word);
+      pos = match.index + match[0].length;
+    }
+    fragment.append(sentence.slice(pos));
+  }
+  node.replaceChildren(fragment);
+}
+
 function renderDetail(item) {
   els.detail.innerHTML = `<div class="reader-top"></div>
     <p class="reader-topic"></p><h2 class="reader-question"></h2><p class="reader-question-zh"></p>
@@ -241,7 +291,7 @@ function renderDetail(item) {
         <label class="voice-choice">题目声音 <select id="questionVoiceSelect" aria-label="选择题目朗读声音"></select></label>
         <label class="voice-choice">答案声音 <select id="answerVoiceSelect" aria-label="选择答案朗读声音"></select></label>
       </div>
-      <div id="audioStatus" class="audio-status" role="status">题目和答案可以分别选声音，语速共用。</div>
+      <div id="audioStatus" class="audio-status" role="status">点英文单词，从该词读到本句末尾。</div>
     </div>
     <div class="answer-header"><h3>参考答案</h3><div class="answer-tools"><button id="toggleAnswer" class="text-toggle" type="button">遮住英文</button></div></div>
     <div id="answerBody" class="answer-body"></div><div id="extraContent"></div>`;
@@ -264,6 +314,7 @@ function renderDetail(item) {
     const list = card.querySelector('ul');
     item.cueCard.forEach((line, i) => {
       const li = el('li', '', line);
+      addWordPlayback(li, 'question');
       if (item.cueCardZh?.[i]) li.append(el('div', 'zh-note', item.cueCardZh[i]));
       list.append(li);
     });
@@ -296,6 +347,8 @@ function renderDetail(item) {
     extra.append(note);
   }
 
+  addWordPlayback(els.detail.querySelector('.reader-question'), 'question');
+  els.detail.querySelectorAll('.short-answer, .answer-paragraph, .extension p:not(.zh-note)').forEach(node => addWordPlayback(node, 'answer'));
   const supported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
   els.detail.querySelectorAll('.audio-panel button').forEach(button => { if (button.id !== 'stopButton') button.disabled = !supported; });
   if (!supported) setSpeechStatus('此浏览器没有提供朗读功能。请换用 Chrome、Edge 或 Safari。');
@@ -369,7 +422,9 @@ function setFilter(filter, day = null) {
   if (day) {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     dateSelect.value = day;
-    const entry = schedule.find(d => d.date === day);
+    const entry = dailyPlan(schedule.find(d => d.date === day));
+    activeDay = entry;
+    document.querySelector('#p1Offline').hidden = !entry.catchingUp;
     document.querySelector('#dayGuide').textContent = entry.minutes + ' 分钟 · ' + entry.guide;
     refreshProgress();
   }
@@ -383,7 +438,7 @@ async function init() {
     const response = await fetch('./data.json?v=20261211-study');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const planResponse = await fetch('./schedule.json?v=20261211-order');
+    const planResponse = await fetch('./schedule.json?v=20261211-phase2');
     if (!planResponse.ok) throw new Error('计划载入失败');
     schedule = await planResponse.json();
     for (const day of schedule) dateSelect.add(new Option(day.date.slice(5).replace('-', '/') + '　' + day.title, day.date));
@@ -416,6 +471,12 @@ async function init() {
 }
 
 document.querySelectorAll('.filter-tab').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.filter)));
+document.querySelector('#p1Offline').addEventListener('click', () => {
+  if (window.confirm('确认已经练完全部 P1？确认后将在这台设备上进入 P2＋P3。')) {
+    localStorage.setItem(offlineKey, '1');
+    setFilter('priority', state.day);
+  }
+});
 dateSelect.addEventListener('change', () => setFilter('priority', dateSelect.value));
 document.querySelector('#todayBtn').addEventListener('click', () => setFilter('priority', todayInPlan().date));
 els.search.addEventListener('input', event => { state.query = event.target.value.trim(); renderList(); });
