@@ -377,7 +377,7 @@ async function init() {
     const response = await fetch('./data.json?v=20261211-study');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const planResponse = await fetch('./schedule.json?v=20261208');
+    const planResponse = await fetch('./schedule.json?v=20261211-groups');
     if (!planResponse.ok) throw new Error('计划载入失败');
     schedule = await planResponse.json();
     for (const day of schedule) dateSelect.add(new Option(day.date.slice(5).replace('-', '/') + '　' + day.title, day.date));
