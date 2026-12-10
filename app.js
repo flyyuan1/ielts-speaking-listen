@@ -187,7 +187,13 @@ function renderList() {
   const items = getCandidates();
   const groups = new Map();
   const fragment = document.createDocumentFragment();
+  let previousPart = null;
   for (const item of items) {
+    if (state.day && item.part !== previousPart) {
+      const labels = ['P1 · 话题连答', 'P2 · 一张题卡', 'P3 · 同主题追问'];
+      fragment.append(el('h3', 'daily-part', labels[item.part - 1]));
+      previousPart = item.part;
+    }
     const row = questionRow(item);
     if (state.day || item.part === 2) {
       fragment.append(row);
@@ -377,7 +383,7 @@ async function init() {
     const response = await fetch('./data.json?v=20261211-study');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const planResponse = await fetch('./schedule.json?v=20261211-groups');
+    const planResponse = await fetch('./schedule.json?v=20261211-order');
     if (!planResponse.ok) throw new Error('计划载入失败');
     schedule = await planResponse.json();
     for (const day of schedule) dateSelect.add(new Option(day.date.slice(5).replace('-', '/') + '　' + day.title, day.date));

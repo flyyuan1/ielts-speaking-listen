@@ -196,3 +196,5 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 @media (max-width: 560px) {
   .question-list:has(.topic-group) { max-height: min(42vh, 340px); }
 }
+
+.daily-part { margin: 6px 0 0; padding: 8px; background: var(--blue-soft); color: var(--ink); font-size: 13px; }
