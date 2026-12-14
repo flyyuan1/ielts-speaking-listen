@@ -233,21 +233,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .question-row { gap: 6px; }
 .row-title { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .practice-check { flex: none; gap: 2px; padding: 4px 0; }
-.row-record, .record-main {
+.record-main {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   flex: none; border: 1px solid #e5c5b4; color: #994528; background: #fff6ef;
-}
-.row-record { position: relative; width: 42px; height: 42px; border-radius: 50%; }
-.record-count:not(:empty) {
-  position: absolute; top: -5px; right: -4px; padding: 0 4px; min-width: 18px;
-  border-radius: 10px; background: var(--ink); color: white; font: 600 12px/18px sans-serif;
 }
 .record-panel { margin: 0 0 20px; }
 .record-tools { display: flex; align-items: center; gap: 12px; }
 .record-main { min-height: 44px; border-radius: 9px; padding: 9px 14px; font-size: 14px; font-weight: 700; }
-.row-record:hover, .record-main:hover { background: var(--accent-soft); }
+.record-main:hover { background: var(--accent-soft); }
 .record-tools time { color: #a12a22; font: 700 18px monospace; }
-.row-record.is-active, .record-main.is-active { background: #a12a22; color: white; border-color: #a12a22; }
+.record-main.is-active { background: #a12a22; color: white; border-color: #a12a22; }
 .is-active svg { display: none; }
 .is-active::before { content: ''; width: 13px; height: 13px; background: currentColor; border-radius: 2px; }
 .record-note { margin: 8px 0 0; font-size: 13px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
@@ -263,7 +258,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .toast { width: max-content; max-width: 90vw; font-size: 14px; }
 @media (max-width: 400px) {
   .question-row { gap: 4px; padding-inline: 4px; }
-  .row-play, .row-record { width: 38px; height: 38px; }
+  .row-play { width: 38px; height: 38px; }
   .record-meta { gap: 4px; }
   .record-meta span { font-size: 12px; }
 }

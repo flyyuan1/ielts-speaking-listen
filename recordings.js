@@ -6,7 +6,6 @@ const recordings = (() => {
   let panel;
   let revision = 0;
   const urls = [];
-  const counts = new Map();
   const temporary = [];
   const mic = `<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"
     fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -42,25 +41,6 @@ const recordings = (() => {
     });
   }
 
-  async function loadCounts() {
-    const totals = new Map();
-    try {
-      await transact('readonly', store => {
-        const request = store.index('question').openKeyCursor();
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (!cursor) return;
-          totals.set(cursor.key, (totals.get(cursor.key) || 0) + 1);
-          cursor.continue();
-        };
-      });
-      totals.forEach((count, id) => counts.set(id, count));
-      els.list.querySelectorAll('.row-record').forEach(updateButton);
-    } catch {
-      // The detail panel warns about unavailable storage and offers downloads.
-    }
-  }
-
   function clock(seconds) {
     const pad = value => String(value).padStart(2, '0');
     return pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
@@ -70,19 +50,13 @@ const recordings = (() => {
     const id = button.dataset.question;
     const current = active?.questionId === id;
     const label = current ? (active.recorder ? '停止并保存' : '取消授权等待') : '开始录音';
-    const count = counts.get(id) || 0;
     button.title = label;
-    button.setAttribute('aria-label', label + ' ' + id + (count ? '，已有 ' + count + ' 条录音' : ''));
+    button.setAttribute('aria-label', label + ' ' + id);
     button.classList.toggle('is-active', current);
-    if (button.classList.contains('row-record')) {
-      button.querySelector('.record-count').textContent = count || '';
-    } else {
-      button.querySelector('.record-label').textContent = label;
-    }
+    button.querySelector('.record-label').textContent = label;
   }
 
   function refreshControls(id) {
-    els.list.querySelectorAll(`.question-row[data-id="${CSS.escape(id)}"] .row-record`).forEach(updateButton);
     if (panel?.dataset.question !== id) return;
     updateButton(panel.querySelector('.record-main'));
     const timer = panel.querySelector('time');
@@ -90,17 +64,15 @@ const recordings = (() => {
     if (!timer.hidden) timer.textContent = clock(Math.floor((performance.now() - active.started) / 1000));
   }
 
-  function makeButton(id, row) {
-    const button = el('button', row ? 'row-record' : 'record-main');
+  function makeButton(id) {
+    const button = el('button', 'record-main');
     button.type = 'button';
     button.dataset.question = id;
     button.innerHTML = mic;
-    button.append(el('span', row ? 'record-count' : 'record-label'));
+    button.append(el('span', 'record-label'));
     updateButton(button);
     button.addEventListener('click', () => {
       if (active?.questionId === id) return stop();
-      if (state.selectedId !== id) selectItem(id, true);
-      else if (row) document.querySelector('.reader').scrollIntoView({block: 'nearest'});
       start(id);
     });
     return button;
@@ -131,7 +103,7 @@ const recordings = (() => {
     panel.innerHTML = `<div class="record-tools"><time hidden></time></div>
       <p class="record-note">仅存此浏览器，清除网站数据前请下载备份。</p>
       <details class="record-history" hidden><summary></summary><div class="record-list"></div></details>`;
-    panel.querySelector('.record-tools').prepend(makeButton(id, false));
+    panel.querySelector('.record-tools').prepend(makeButton(id));
     refreshControls(id);
     renderHistory(id);
   }
@@ -168,7 +140,6 @@ const recordings = (() => {
       if (take.id != null) {
         try {
           await transact('readwrite', store => store.delete(take.id));
-          counts.set(take.questionId, counts.get(take.questionId) - 1);
         } catch {
           showToast('删除失败，请重试。');
           return;
@@ -219,7 +190,6 @@ const recordings = (() => {
       const take = {questionId, createdAt, seconds, blob};
       try {
         await transact('readwrite', store => store.add(take));
-        counts.set(questionId, (counts.get(questionId) || 0) + 1);
         showToast(questionId + (session.interrupted ? ' 录音中断，已保存录到的部分' : ' 录音已保存'));
       } catch {
         temporary.push(take);
@@ -299,5 +269,5 @@ const recordings = (() => {
   });
   window.addEventListener('pagehide', stop);
 
-  return {rowButton: id => makeButton(id, true), mount, leaveQuestion, allowPlayback, loadCounts};
+  return {mount, leaveQuestion, allowPlayback};
 })();

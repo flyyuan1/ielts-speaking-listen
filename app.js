@@ -172,7 +172,7 @@ function splitSpeech(text) {
   return text.replace(/\s*\n+\s*/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
 }
 
-function speak(text, kind = 'answer') {
+function speak(text, kind = 'answer', nextAnswer = '') {
   if (!recordings.allowPlayback()) return;
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
     showToast('这个浏览器没有提供语音朗读，请用 Chrome、Edge 或 Safari 打开。');
@@ -200,6 +200,7 @@ function speak(text, kind = 'answer') {
     };
     utterance.onend = () => {
       if (token !== state.speechToken || index !== chunks.length - 1) return;
+      if (nextAnswer) return speak(nextAnswer);
       state.speaking = false;
       state.paused = false;
       updatePauseButton();
@@ -272,13 +273,13 @@ function questionRow(item) {
   pick.addEventListener('click', () => selectItem(item.id, true));
   const play = el('button', 'row-play', '▶');
   play.type = 'button';
-  play.title = '播放英文答案';
-  play.setAttribute('aria-label', `播放 ${item.id} 的英文答案`);
+  play.title = '依次播放英文题目和答案';
+  play.setAttribute('aria-label', `播放 ${item.id} 的英文题目和答案`);
   play.addEventListener('click', () => {
     selectItem(item.id, true);
-    speak(item.answer);
+    speak(item.question, 'question', item.answer);
   });
-  row.append(pick, play, recordings.rowButton(item.id));
+  row.append(pick, play);
   const checkDate = state.day || (state.origin === extraTab && supplementDates.get(item.id));
   if (checkDate) {
     const label = el('label', 'practice-check');
@@ -594,7 +595,6 @@ async function init() {
       throw new Error('题库条目数量不正确');
     }
     carryOverPractice();
-    recordings.loadCounts();
     const originalHashId = decodeURIComponent(location.hash.slice(1));
     const hashId = data.legacyIdMap?.[originalHashId] || originalHashId;
     if (originalHashId && !state.byId.has(hashId)) showToast('这个旧题号未直接对应最终版原题，已打开当前练习清单。');
