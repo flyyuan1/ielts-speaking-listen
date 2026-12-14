@@ -173,6 +173,7 @@ function splitSpeech(text) {
 }
 
 function speak(text, kind = 'answer') {
+  if (!recordings.allowPlayback()) return;
   if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
     showToast('这个浏览器没有提供语音朗读，请用 Chrome、Edge 或 Safari 打开。');
     return;
@@ -277,7 +278,7 @@ function questionRow(item) {
     selectItem(item.id, true);
     speak(item.answer);
   });
-  row.append(pick, play);
+  row.append(pick, play, recordings.rowButton(item.id));
   const checkDate = state.day || (state.origin === extraTab && supplementDates.get(item.id));
   if (checkDate) {
     const label = el('label', 'practice-check');
@@ -383,6 +384,7 @@ function addWordPlayback(node, kind) {
 function renderDetail(item) {
   els.detail.innerHTML = `<div class="reader-top"></div>
     <p class="reader-topic"></p><h2 class="reader-question"></h2><p class="reader-question-zh"></p>
+    <div class="record-panel"></div>
     <div class="cue-card" hidden><strong>题卡提示</strong><ul></ul></div>
     <div class="audio-panel">
       <button id="playAnswer" class="play-main" type="button">▶ 听英文答案</button>
@@ -412,6 +414,7 @@ function renderDetail(item) {
   els.detail.querySelector('.reader-topic').textContent = item.topic;
   els.detail.querySelector('.reader-question').textContent = item.question;
   els.detail.querySelector('.reader-question-zh').textContent = item.questionZh || '';
+  recordings.mount(els.detail.querySelector('.record-panel'), item.id);
   if (item.warning) {
     const warning = el('div', 'provenance');
     warning.append(el('strong', '', '题意提醒：'), document.createTextNode(item.warning));
@@ -506,6 +509,7 @@ function renderDetail(item) {
 function selectItem(id, scroll = false) {
   const item = state.byId.get(id);
   if (!item) return;
+  recordings.leaveQuestion(id);
   stopSpeech();
   state.selectedId = id;
   if (!state.day && location.hash.slice(1) !== id) history.replaceState(null, '', `#${id}`);
@@ -560,14 +564,18 @@ function setFilter(filter, day = null, addRetained = false) {
   if (first) selectItem(first.id);
 }
 
+async function loadJSON(name) {
+  const embedded = document.getElementById('offline-' + name);
+  if (embedded) return JSON.parse(embedded.textContent);
+  const response = await fetch('./' + name + '.json?v=20261214-extra29');
+  if (!response.ok) throw new Error(name + ' HTTP ' + response.status);
+  return response.json();
+}
+
 async function init() {
   try {
-    const response = await fetch('./data.json?v=20261214-extra29');
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const planResponse = await fetch('./schedule.json?v=20261214-extra29');
-    if (!planResponse.ok) throw new Error('计划载入失败');
-    schedule = await planResponse.json();
+    const data = await loadJSON('data');
+    schedule = await loadJSON('schedule');
     for (const day of schedule) {
       const title = day.phase === 'foundation' ? day.title.split('／').at(-1) : day.title.replace('P2＋P3／', '');
       const option = new Option(day.date.slice(5).replace('-', '/') + '　' + title, day.date);
@@ -586,6 +594,7 @@ async function init() {
       throw new Error('题库条目数量不正确');
     }
     carryOverPractice();
+    recordings.loadCounts();
     const originalHashId = decodeURIComponent(location.hash.slice(1));
     const hashId = data.legacyIdMap?.[originalHashId] || originalHashId;
     if (originalHashId && !state.byId.has(hashId)) showToast('这个旧题号未直接对应最终版原题，已打开当前练习清单。');
