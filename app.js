@@ -360,26 +360,35 @@ function renderList() {
   els.list.scrollTop = 0;
 }
 
-// Keep punctuation and spaces as text so listening and copying use the same sentence.
+// Keep each passage in one text node so dictionary tools can read its spaces.
 function addWordPlayback(node, kind) {
-  const text = node.textContent;
+  const source = node.firstChild;
+  if (!source || source.nodeType !== Node.TEXT_NODE) return;
+  const text = source.data;
   const sentences = typeof Intl.Segmenter === 'function'
     ? Array.from(new Intl.Segmenter('en', {granularity: 'sentence'}).segment(text), part => part.segment)
     : text.match(/[^.!?]+(?:[.!?]+|$)\s*/g) || [text];
-  const fragment = document.createDocumentFragment();
-  for (const sentence of sentences) {
-    let pos = 0;
-    for (const match of sentence.matchAll(/[A-Za-z0-9]+(?:['’‐‑-][A-Za-z0-9]+)*/g)) {
-      fragment.append(sentence.slice(pos, match.index));
-      const word = el('button', 'speech-word', match[0]);
-      word.type = 'button';
-      word.addEventListener('click', () => speak(sentence.slice(match.index).trimEnd(), kind));
-      fragment.append(word);
-      pos = match.index + match[0].length;
+  node.classList.add('speech-text');
+  node.addEventListener('click', event => {
+    if (event.target !== node || !window.getSelection()?.isCollapsed) return;
+    const range = document.createRange();
+    let offset = 0;
+    for (const sentence of sentences) {
+      for (const match of sentence.matchAll(/[A-Za-z0-9]+(?:['’‐‑-][A-Za-z0-9]+)*/g)) {
+        const start = offset + match.index;
+        range.setStart(source, start);
+        range.setEnd(source, start + match[0].length);
+        for (const rect of range.getClientRects()) {
+          if (event.clientX >= rect.left && event.clientX <= rect.right &&
+              event.clientY >= rect.top && event.clientY <= rect.bottom) {
+            speak(sentence.slice(match.index).trimEnd(), kind);
+            return;
+          }
+        }
+      }
+      offset += sentence.length;
     }
-    fragment.append(sentence.slice(pos));
-  }
-  node.replaceChildren(fragment);
+  });
 }
 
 function renderDetail(item) {
