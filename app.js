@@ -568,7 +568,7 @@ function setFilter(filter, day = null, addRetained = false) {
 async function loadJSON(name) {
   const embedded = document.getElementById('offline-' + name);
   if (embedded) return JSON.parse(embedded.textContent);
-  const response = await fetch('./' + name + '.json?v=20261214-extra29');
+  const response = await fetch('./' + name + '.json?v=20261215-simple1');
   if (!response.ok) throw new Error(name + ' HTTP ' + response.status);
   return response.json();
 }
