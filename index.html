@@ -8,8 +8,8 @@
   <meta name="description" content="IELTS Speaking 最终版大陆题库：搜索题目、阅读中英辅助、朗读每道答案。">
   <title>雅思口语随听练习</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d3d50'/%3E%3Cpath d='M18 17h28v5H18zm0 12h20v5H18zm0 12h28v5H18z' fill='%23f6e2ad'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=20261211-phase2">
-  <script src="./app.js?v=20261211-phase2" defer></script>
+  <link rel="stylesheet" href="./style.css?v=20261214-retained">
+  <script src="./app.js?v=20261214-retained" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -50,6 +50,7 @@
           <button type="button" class="filter-tab" data-filter="all" aria-pressed="false">全部</button>
         </div>
 
+        <div id="originTabs" class="origin-tabs" role="group" aria-label="按最终版 PDF 题型筛选" hidden></div>
         <label class="search-box">
           <span class="search-icon" aria-hidden="true">⌕</span>
           <span class="sr-only">搜索题号、中英文问题或答案</span>
@@ -59,7 +60,10 @@
         <div class="day-strip" aria-label="每日练习计划">
           <label for="planDate">练习日期</label><select id="planDate"></select>
           <button type="button" class="day-button" id="todayBtn">今天</button>
-          <p id="dayGuide"></p><button type="button" class="day-button" id="p1Offline" hidden>已在线下练完全部 P1</button><span id="dayProgress" aria-live="polite"></span>
+          <p id="dayGuide"></p>
+          <button type="button" class="day-button" id="addRetained" aria-pressed="false" hidden></button>
+          <button type="button" class="day-button" id="p1Offline" hidden>已在线下练完全部 P1</button>
+          <span id="dayProgress" aria-live="polite"></span>
         </div>
 
         <div id="questionList" class="question-list" aria-label="题目列表"></div>
@@ -73,7 +77,7 @@
     </main>
 
     <footer class="site-footer">
-      <p>按 2026 年 9-12 月最终版大陆题库整理，12 月 8 日更新。中文要点用来理解，练习时尽量用自己的英语表达。</p>
+      <p>新题、保留题和必考题按 2026 年 9–12 月最终版大陆题库标注。P3 沿用对应 P2 的分类。12 月 14 日起优先练保留题。</p>
       <p>朗读使用你设备上的英文语音；不同手机和浏览器的声音会有所不同。</p>
     </footer>
   </div>

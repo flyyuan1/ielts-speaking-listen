@@ -197,7 +197,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
   .question-list:has(.topic-group) { max-height: min(42vh, 340px); }
 }
 
-.daily-part { margin: 6px 0 0; padding: 8px; background: var(--blue-soft); color: var(--ink); font-size: 13px; }
+.daily-part { display:flex; align-items:center; justify-content:space-between; gap:6px; margin: 6px 0 0; padding: 8px; background: var(--blue-soft); color: var(--ink); font-size: 13px; }
+.origin-tabs { display: flex; gap: 3px; margin-top: 10px; padding-bottom: 2px; }
+.origin-tab { flex: 1; border: 0; background: transparent; color: #52646d; border-radius: 6px; padding: 7px 2px; font-size: 12px; white-space: nowrap; }
+.origin-tab:hover, .origin-tab[aria-pressed="true"] { color: #174d4b; background: #e2f0eb; font-weight: 700; }
+.origin-badge { flex: none; border-radius: 5px; padding: 3px 6px; font-size: 11px; font-weight: 600; line-height: 1.35; white-space: nowrap; }
+.origin-badge.retained { color: #205946; background: #d9eee5; }
+.origin-badge.required { color: #284f71; background: #dae9f8; }
+.origin-badge.new { color: #8a431f; background: #f9e6d5; }
+.topic-heading .origin-badge { margin-left: auto; }
+.topic-heading .topic-count { margin-left: 0; min-width: 33px; text-align: right; }
+.topic-title { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.day-topics { display: block; margin-bottom: 4px; color: var(--ink); text-wrap: pretty; }
+#addRetained { color: #205946; border-color: #c6ded6; }
+#addRetained[aria-pressed="true"] { background: #d9eee5; }
+#planDate { flex: 1; min-width: 0; font-size: 13px; }
+@media (max-width: 560px) {
+  .topic-heading { gap: 7px; padding-inline: 6px; }
+  .question-list:has(.daily-part) { max-height: min(42vh, 340px); }
+  .origin-tab { font-size: 11px; }
+}
 
 .speech-word { display:inline; appearance:none; padding:0; margin:0; border:0; background:transparent; color:inherit; font:inherit; letter-spacing:inherit; text-align:inherit; }
 .speech-word:hover, .speech-word:focus-visible { background:var(--blue-soft); text-decoration:underline; text-underline-offset:.16em; }

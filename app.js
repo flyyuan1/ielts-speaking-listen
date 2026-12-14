@@ -1,26 +1,63 @@
 let schedule = [];
 let activeDay = null;
 const offlineKey = 'speaking-p1-completed-202612';
+const originOrder = ['必考题', '保留题', '新题'];
+const originStyles = ['required', 'retained', 'new'];
+const movedKeys = new Set();
 
-function dailyPlan(entry) {
+// Keep the original date's record. Only copy a moved main task, never a review.
+function carryOverPractice() {
+  const migrated = 'speaking-retained-plan-20261214';
+  const firstVisit = !localStorage.getItem(migrated);
+  for (const day of schedule) {
+    if (!day.movedFrom) continue;
+    for (const id of day.ids) {
+      const from = day.movedFrom[id.split('-Q')[0]];
+      if (!from || day.review.includes(id)) continue;
+      const oldKey = markKey(from, id);
+      movedKeys.add(oldKey);
+      if (firstVisit && localStorage.getItem(oldKey) === '1') {
+        localStorage.setItem(markKey(day.date, id), '1');
+      }
+    }
+  }
+  if (firstVisit) localStorage.setItem(migrated, '1');
+}
+
+function unpracticedP1() {
+  if (localStorage.getItem(offlineKey) === '1') return [];
+  return state.items.filter(item => item.part === 1 &&
+    !schedule.some(day => {
+      const key = markKey(day.date, item.id);
+      return !movedKeys.has(key) && localStorage.getItem(key) === '1';
+    }));
+}
+
+function dailyPlan(entry, addRetained = false) {
   if (!entry.phase) return entry;
-  const p1 = state.items.filter(item => item.part === 1);
-  const remaining = localStorage.getItem(offlineKey) === '1' ? [] : p1.filter(item =>
-    !schedule.some(day => localStorage.getItem(markKey(day.date, item.id)) === '1'));
+  const remaining = unpracticedP1();
   const yesterday = schedule[schedule.indexOf(entry) - 1];
+  const card = entry.ids.find(id => id.startsWith('P2-'));
   if (!remaining.length) {
     if (entry.phase === 'discussion') return entry;
-    const card = entry.ids.find(id => id.startsWith('P2-'));
     const follow = state.items.filter(item => item.id.startsWith(card.replace('P2-', 'P3-') + '-Q')).map(item => item.id);
     return {...entry, ids: [...entry.review, card, ...follow],
       guide: 'P1 已练完。先复答昨日小问，回忆昨天题卡的三个关键词，再练今天的一张 P2 和同主题 P3。'};
   }
-  if (entry.phase === 'foundation') return entry;
+  if (entry.phase === 'foundation') {
+    if (entry.date < '2026-12-14') return entry;
+    const previous = new Set(schedule.filter(d => d.phase === 'foundation' && d.date < entry.date)
+      .flatMap(d => d.ids.filter(id => !d.review.includes(id))));
+    const missed = remaining.filter(x => x.origin === '保留题' && previous.has(x.id) && !entry.ids.includes(x.id))
+      .map(x => x.id);
+    if (!missed.length || !addRetained) return {...entry, missed};
+    return {...entry, missed, added: true,
+      ids: [...entry.review, ...missed, ...entry.ids.slice(entry.review.length)]};
+  }
   const practiced = state.items.filter(item => item.part === 1 && localStorage.getItem(markKey(yesterday.date, item.id)) === '1');
   const review = practiced.slice(-2).map(item => item.id);
-  const card = entry.ids.find(id => id.startsWith('P2-'));
   return {...entry, catchingUp: true, review, ids: [...review, ...remaining.map(item => item.id), card],
-    guide: 'P1 还有 ' + remaining.length + ' 问待完成。先回顾昨天练过的小问和题卡关键词，按主题补漏，再讲今天的一张 P2。练完 P1 后进入 P2＋P3。'};
+    guide: 'P1 还有 ' + remaining.length + ' 问未勾选。先复习昨天练过的题，再按必考题、保留题、新题的顺序补练，最后讲一张 P2。P1 练完再进入 P3。'};
 }
 const dateSelect = document.querySelector('#planDate');
 function todayInPlan() {
@@ -39,12 +76,14 @@ const els = {
   detail: document.querySelector('#readerContent'),
   search: document.querySelector('#searchInput'),
   count: document.querySelector('#resultCount'),
+  origins: document.querySelector('#originTabs'),
+  addRetained: document.querySelector('#addRetained'),
   toast: document.querySelector('#toast'),
 };
 
 const state = {
   items: [], byId: new Map(), filter: 'priority', day: null,
-  query: '', selectedId: null, voices: [],
+  query: '', origin: '', selectedId: null, voices: [],
   rate: Number(localStorage.getItem('speaking-rate')) || 0.9,
   questionVoiceName: localStorage.getItem('speaking-question-voice') || '',
   answerVoiceName: localStorage.getItem('speaking-answer-voice') ?? localStorage.getItem('speaking-voice') ?? '',
@@ -56,6 +95,35 @@ function el(tag, className = '', text = '') {
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
+}
+
+function originBadge(item) {
+  const badge = el('span', 'origin-badge ' + originStyles[originOrder.indexOf(item.origin)], item.origin);
+  badge.title = item.part === 3 ? '沿用对应 P2 题卡的分类' : '按最终版 PDF 的主题分类';
+  return badge;
+}
+
+function renderOrigins() {
+  const part = Number(state.filter);
+  els.origins.hidden = !part;
+  els.origins.replaceChildren();
+  if (!part) return;
+  const items = state.items.filter(x => x.part === part);
+  for (const origin of ['', ...originOrder]) {
+    const count = origin ? items.filter(x => x.origin === origin).length : items.length;
+    if (!count) continue;
+    const tab = el('button', 'origin-tab', (origin || '全部') + ' ' + count);
+    tab.type = 'button';
+    tab.setAttribute('aria-pressed', String(origin === state.origin));
+    tab.addEventListener('click', () => {
+      state.origin = origin;
+      for (const btn of els.origins.children) btn.setAttribute('aria-pressed', String(btn === tab));
+      renderList();
+      const first = getCandidates()[0];
+      if (first) selectItem(first.id);
+    });
+    els.origins.append(tab);
+  }
 }
 
 function showToast(message) {
@@ -156,13 +224,12 @@ function getCandidates() {
   } else if (state.filter === 'all') {
     candidates = state.items;
   } else {
-    candidates = state.items.filter(item => String(item.part) === state.filter);
+    candidates = state.items.filter(item => String(item.part) === state.filter &&
+      (!state.origin || item.origin === state.origin));
   }
   if (state.query) {
-    const base = state.day ? candidates : ['1','2','3'].includes(state.filter)
-      ? candidates : state.items;
     const q = state.query.toLocaleLowerCase();
-    candidates = base.filter(item => [item.id, item.topic, item.question, item.questionZh, item.answer]
+    candidates = candidates.filter(item => [item.id, item.topic, item.question, item.questionZh, item.answer, item.origin]
       .some(value => String(value || '').toLocaleLowerCase().includes(q)));
   }
   return candidates;
@@ -176,6 +243,7 @@ function questionRow(item) {
   pick.setAttribute('aria-label', `打开 ${item.id} ${item.topic}`);
   const meta = el('span', 'row-meta');
   meta.append(el('span', 'row-id', item.id), el('span', 'row-part', `Part ${item.part}`));
+  if (!state.day && item.part === 2) meta.append(originBadge(item));
   pick.append(meta, el('span', 'row-title', item.part === 2 ? item.topic : item.question),
     el('span', 'row-subtitle', item.part === 2 ? item.question : item.topic));
   pick.addEventListener('click', () => selectItem(item.id, true));
@@ -199,7 +267,7 @@ function questionRow(item) {
       if (box.checked) localStorage.setItem(key, '1');
       else localStorage.removeItem(key);
       refreshProgress();
-      if (box.checked && item.part === 1 && !activeDay.ids.some(id => id.startsWith('P3-')) && dailyPlan(schedule.find(d => d.date === state.day)).ids.some(id => id.startsWith('P3-'))) {
+      if (box.checked && item.part === 1 && !activeDay.ids.some(id => id.startsWith('P3-')) && !unpracticedP1().length) {
         setFilter('priority', state.day);
       }
     });
@@ -216,10 +284,17 @@ function renderList() {
   let previousLabel = '';
   for (const item of items) {
     if (state.day) {
-      const label = activeDay.review?.includes(item.id) ? '昨日复习 · 闭卷再答'
+      const review = activeDay.review?.includes(item.id);
+      const extra = activeDay.added && activeDay.missed.includes(item.id);
+      const label = review ? '昨日复习 · 闭卷再答'
+        : extra ? '补练 · ' + item.topic
         : item.part === 1 ? 'P1 · ' + item.topic
         : item.part === 2 ? 'P2 · 一张题卡' : 'P3 · 同主题追问';
-      if (label !== previousLabel) fragment.append(el('h3', 'daily-part', label));
+      if (label !== previousLabel) {
+        const heading = el('h3', 'daily-part', label);
+        if (!review) heading.append(originBadge(item));
+        fragment.append(heading);
+      }
       previousLabel = label;
     }
     const row = questionRow(item);
@@ -234,7 +309,7 @@ function renderList() {
       const summary = el('summary', 'topic-heading');
       const title = state.filter === 'all' ? `P${item.part} · ${item.topic}` : item.topic;
       const count = el('span', 'topic-count');
-      summary.append(el('span', 'topic-title', title), count);
+      summary.append(el('span', 'topic-title', title), originBadge(item), count);
       details.append(summary);
       details.open = Boolean(state.query);
       fragment.append(details);
@@ -296,7 +371,8 @@ function renderDetail(item) {
     <div class="answer-header"><h3>参考答案</h3><div class="answer-tools"><button id="toggleAnswer" class="text-toggle" type="button">遮住英文</button></div></div>
     <div id="answerBody" class="answer-body"></div><div id="extraContent"></div>`;
   const tags = els.detail.querySelector('.reader-top');
-  tags.append(el('span', 'tag', `PART ${item.part}`), el('span', 'tag code', item.id));
+  tags.append(el('span', 'tag', `PART ${item.part}`), el('span', 'tag code', item.id), originBadge(item));
+  if (item.id === 'P1-F18-Q00') tags.append(el('span', 'tag code', '自补开场问'));
   if (item.part === 2 && item.provenanceType) tags.append(el('span', 'tag story', item.provenanceType));
   els.detail.querySelector('.reader-topic').textContent = item.topic;
   els.detail.querySelector('.reader-question').textContent = item.question;
@@ -407,12 +483,14 @@ function selectItem(id, scroll = false) {
   }
 }
 
-function setFilter(filter, day = null) {
+function setFilter(filter, day = null, addRetained = false) {
   stopSpeech();
   if (filter === 'priority' && !day) day = dateSelect.value || todayInPlan().date;
   state.query = ''; els.search.value = '';
   state.filter = filter;
+  state.origin = '';
   state.day = day;
+  renderOrigins();
   document.querySelectorAll('.filter-tab').forEach(button => {
     const active = button.dataset.filter === filter;
     button.classList.toggle('active', active);
@@ -422,10 +500,20 @@ function setFilter(filter, day = null) {
   if (day) {
     if (location.hash) history.replaceState(null, '', location.pathname + location.search);
     dateSelect.value = day;
-    const entry = dailyPlan(schedule.find(d => d.date === day));
+    const entry = dailyPlan(schedule.find(d => d.date === day), addRetained);
     activeDay = entry;
+    els.addRetained.hidden = !entry.missed?.length;
+    els.addRetained.setAttribute('aria-pressed', String(Boolean(entry.added)));
+    els.addRetained.textContent = entry.added ? '收起补练' : '补练往日保留题（' + (entry.missed?.length || 0) + '）';
     document.querySelector('#p1Offline').hidden = !entry.catchingUp;
-    document.querySelector('#dayGuide').textContent = entry.minutes + ' 分钟 · ' + entry.guide;
+    const guide = document.querySelector('#dayGuide');
+    guide.replaceChildren();
+    if (entry.phase === 'foundation') {
+      const topics = entry.ids.filter(id => id.startsWith('P1-') && !entry.review.includes(id) &&
+        !(entry.added && entry.missed.includes(id))).map(id => state.byId.get(id).topic.split(' ').at(-1));
+      if (topics.length) guide.append(el('strong', 'day-topics', [...new Set(topics)].join('、')));
+    }
+    guide.append(document.createTextNode(entry.minutes + ' 分钟 · ' + entry.guide));
     refreshProgress();
   }
   renderList();
@@ -435,19 +523,30 @@ function setFilter(filter, day = null) {
 
 async function init() {
   try {
-    const response = await fetch('./data.json?v=20261211-study');
+    const response = await fetch('./data.json?v=20261214-retained');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    const planResponse = await fetch('./schedule.json?v=20261211-phase2');
+    const planResponse = await fetch('./schedule.json?v=20261214-retained');
     if (!planResponse.ok) throw new Error('计划载入失败');
     schedule = await planResponse.json();
-    for (const day of schedule) dateSelect.add(new Option(day.date.slice(5).replace('-', '/') + '　' + day.title, day.date));
+    for (const day of schedule) {
+      const title = day.phase === 'foundation' ? day.title.split('／').at(-1) : day.title.replace('P2＋P3／', '');
+      const option = new Option(day.date.slice(5).replace('-', '/') + '　' + title, day.date);
+      option.title = day.title;
+      dateSelect.add(option);
+    }
     dateSelect.value = todayInPlan().date;
-    state.items = data.items;
+    state.items = data.items.map(item => {
+      const key = item.id.split('-Q')[0].replace('P3-', 'P2-');
+      const origin = data.topicOrigins[key];
+      if (!originOrder.includes(origin)) throw new Error('缺少主题分类 ' + key);
+      return {...item, origin};
+    }).sort((a,b) => a.part - b.part || originOrder.indexOf(a.origin) - originOrder.indexOf(b.origin));
     state.byId = new Map(state.items.map(item => [item.id, item]));
     if (data.items.length !== 503 || data.counts.p1 !== 205 || data.counts.p2 !== 53 || data.counts.p3 !== 245) {
       throw new Error('题库条目数量不正确');
     }
+    carryOverPractice();
     const originalHashId = decodeURIComponent(location.hash.slice(1));
     const hashId = data.legacyIdMap?.[originalHashId] || originalHashId;
     if (originalHashId && !state.byId.has(hashId)) showToast('这个旧题号未直接对应最终版原题，已打开当前练习清单。');
@@ -471,6 +570,7 @@ async function init() {
 }
 
 document.querySelectorAll('.filter-tab').forEach(button => button.addEventListener('click', () => setFilter(button.dataset.filter)));
+els.addRetained.addEventListener('click', () => setFilter('priority', state.day, !activeDay.added));
 document.querySelector('#p1Offline').addEventListener('click', () => {
   if (window.confirm('确认已经练完全部 P1？确认后将在这台设备上进入 P2＋P3。')) {
     localStorage.setItem(offlineKey, '1');
