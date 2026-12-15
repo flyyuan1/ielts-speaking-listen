@@ -8,10 +8,11 @@
   <meta name="description" content="IELTS Speaking 最终版大陆题库：搜索题目、阅读中英辅助、朗读每道答案。">
   <title>雅思口语随听练习</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d3d50'/%3E%3Cpath d='M18 17h28v5H18zm0 12h20v5H18zm0 12h28v5H18z' fill='%23f6e2ad'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=20261216-voices1">
-  <script src="./recordings.js?v=20261215-select1" defer></script>
-  <script src="./playback.js?v=20261216-voices1" defer></script>
-  <script src="./app.js?v=20261216-voices1" defer></script>
+  <link rel="stylesheet" href="./style.css?v=sync1">
+  <script src="./sync.js?v=sync1" defer></script>
+  <script src="./recordings.js?v=sync1" defer></script>
+  <script src="./playback.js?v=sync1" defer></script>
+  <script src="./app.js?v=sync1" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -21,7 +22,19 @@
         <span><strong>Speaking Pocket</strong><small>雅思口语随听练习</small></span>
       </a>
       <div class="header-note">最终版大陆题库 <span class="header-dot"></span> 12 月 22 日口语复考</div>
+      <button id="syncButton" type="button" class="listen-more" hidden>跨端同步</button>
     </header>
+    <section id="syncPanel" hidden>
+      <form id="syncForm">
+        <strong>私人同步</strong>
+        <p id="syncInfo">输入私人同步码后，这台设备已有的练习进度、录音、语速和上次练习位置会加密同步。请只在自己的设备上开启。</p>
+        <input type="password" id="syncCode" placeholder="粘贴私人同步码" aria-label="私人同步码" autocapitalize="off" autocomplete="off" spellcheck="false">
+        <button type="submit" class="listen-more" id="syncNow">开启同步</button>
+        <button type="button" class="listen-more" id="copyCode" hidden>复制配对链接</button>
+        <button type="button" class="listen-more" id="disconnect" hidden>本机停用</button>
+      </form>
+    </section>
+    <button type="button" class="listen-more" hidden id="continueLast"></button>
 
     <section class="hero" aria-labelledby="hero-title">
       

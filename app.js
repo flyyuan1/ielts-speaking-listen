@@ -202,10 +202,12 @@ function questionRow(item) {
     box.type = 'checkbox';
     const key = markKey(checkDate, item.id);
     box.checked = localStorage.getItem(key) === '1';
+    box.dataset.mark = key;
     box.setAttribute('aria-label', '标记完成 ' + item.id);
     box.addEventListener('change', () => {
       if (box.checked) localStorage.setItem(key, '1');
       else localStorage.removeItem(key);
+      window.pocket?.change(key);
       if (!state.day) return;
       refreshProgress();
       if (box.checked && item.part === 1 && !activeDay.ids.some(id => id.startsWith('P3-')) && !unpracticedP1().length) {
@@ -417,6 +419,7 @@ function selectItem(id, scroll = false) {
   recordings.leaveQuestion(id);
   stopSpeech();
   state.selectedId = id;
+  if (scroll) window.pocket?.position(id, state.day);
   if (!state.day && location.hash.slice(1) !== id) history.replaceState(null, '', `#${id}`);
   els.list.querySelector('.question-row.selected')?.classList.remove('selected');
   const row = els.list.querySelector(`[data-id="${CSS.escape(id)}"]`);
@@ -516,6 +519,7 @@ async function init() {
       throw new Error('题库条目数量不正确');
     }
     carryOverPractice();
+    window.pocket?.init();
     const originalHashId = decodeURIComponent(location.hash.slice(1));
     const hashId = data.legacyIdMap?.[originalHashId] || originalHashId;
     if (originalHashId && !state.byId.has(hashId)) showToast('这个旧题号未直接对应最终版原题，已打开当前练习清单。');
@@ -546,6 +550,7 @@ els.addRetained.addEventListener('click', () => setFilter('priority', state.day,
 document.querySelector('#p1Offline').addEventListener('click', () => {
   if (window.confirm('确认已练完全部 234 道 P1（含 29 道补问）？确认后将在这台设备上进入 P2＋P3。')) {
     localStorage.setItem(offlineKey, '1');
+    window.pocket?.change(offlineKey);
     setFilter('priority', state.day);
   }
 });

@@ -41,6 +41,21 @@ const recordings = (() => {
     });
   }
 
+  // WebKit private contexts can reject Blob values in IndexedDB. Keep old Blob takes readable.
+  async function save(take) {
+    const {blob,...meta}=take;
+    const row={...meta, audioBytes:await blob.arrayBuffer(), audioType:blob.type};
+    return transact('readwrite',store=>row.id==null?store.add(row):store.put(row));
+  }
+
+  function unpack(t) {
+    return !t || t.blob ? t : {...t,blob:new Blob([t.audioBytes],{type:t.audioType})};
+  }
+  async function list(id) {
+    const rows=await transact('readonly',s=>id?s.index('question').getAll(id):s.getAll());
+    return rows.map(unpack);
+  }
+
   function clock(seconds) {
     const pad = value => String(value).padStart(2, '0');
     return pad(Math.floor(seconds / 60)) + ':' + pad(seconds % 60);
@@ -101,7 +116,7 @@ const recordings = (() => {
     panel = node;
     panel.dataset.question = id;
     panel.innerHTML = `<div class="record-tools"><time hidden></time></div>
-      <p class="record-note">仅存此浏览器，清除网站数据前请下载备份。</p>
+      <p class="record-note">${window.pocket?.note() || '仅存此浏览器，清除网站数据前请下载备份。'}</p>
       <details class="record-history" hidden><summary></summary><div class="record-list"></div></details>`;
     panel.querySelector('.record-tools').prepend(makeButton(id));
     refreshControls(id);
@@ -136,10 +151,11 @@ const recordings = (() => {
     const remove = el('button', '', '删除');
     remove.type = 'button';
     remove.onclick = async () => {
-      if (!confirm('删除 ' + stamp + ' 的这条录音？删除后无法恢复。')) return;
+      if (!confirm('删除 ' + stamp + ' 的这条录音？已同步的录音也会从其他配对设备删除。')) return;
       if (take.id != null) {
         try {
           await transact('readwrite', store => store.delete(take.id));
+          window.pocket?.deleted(take);
         } catch {
           showToast('删除失败，请重试。');
           return;
@@ -161,7 +177,7 @@ const recordings = (() => {
     const version = ++revision;
     let takes = [];
     try {
-      takes = await transact('readonly', store => store.index('question').getAll(id));
+      takes = await list(id);
     } catch {
       if (version !== revision) return;
       panel.querySelector('.record-note').textContent = '无法访问浏览器存储。请在录音结束后立即下载。';
@@ -189,7 +205,8 @@ const recordings = (() => {
       }
       const take = {questionId, createdAt, seconds, blob};
       try {
-        await transact('readwrite', store => store.add(take));
+        await save(take);
+        window.pocket?.schedule();
         showToast(questionId + (session.interrupted ? ' 录音中断，已保存录到的部分' : ' 录音已保存'));
       } catch {
         temporary.push(take);
@@ -269,5 +286,7 @@ const recordings = (() => {
   });
   window.addEventListener('pagehide', stop);
 
-  return {mount, leaveQuestion, allowPlayback};
+  return {mount, leaveQuestion, allowPlayback, transact, save, list,
+    get: async id => unpack(await transact('readonly',s=>s.get(id))),
+    refresh: () => panel && renderHistory(panel.dataset.question)};
 })();

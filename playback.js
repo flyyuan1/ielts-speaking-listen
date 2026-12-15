@@ -245,6 +245,7 @@ const playback = (() => {
     speed.onchange = () => {
       rate = Number(speed.value);
       localStorage.setItem('speaking-rate', String(rate));
+      window.pocket?.change('speaking-rate');
       if (active && !active.native) audio.playbackRate = rate;
       if (active?.native) showToast('新语速将在下次朗读时生效。');
     };
@@ -252,6 +253,7 @@ const playback = (() => {
       document.getElementById(role + 'VoiceSelect').onchange = event => {
         voice[role] = event.target.value;
         localStorage.setItem(pref(role), voice[role]);
+        window.pocket?.change(pref(role));
         if (active) showToast('新声音将在下次播放时生效。');
       };
     }
@@ -265,5 +267,12 @@ const playback = (() => {
     pack = index || {};
     if (canSpeak) synth.addEventListener?.('voiceschanged',updateVoices);
   }
-  return {init, mount, play, stop: () => stop()};
+  function refreshSettings() {
+    rate = Number(localStorage.getItem('speaking-rate')) || 1;
+    for (const role of ['question','answer']) voice[role] = localStorage.getItem(pref(role)) ?? natural;
+    const select = document.getElementById('rateSelect');
+    if (select) select.value = String(rate);
+    updateVoices();
+  }
+  return {init, mount, play, refreshSettings, stop: () => stop()};
 })();
