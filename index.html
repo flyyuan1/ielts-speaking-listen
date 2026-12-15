@@ -8,9 +8,10 @@
   <meta name="description" content="IELTS Speaking 最终版大陆题库：搜索题目、阅读中英辅助、朗读每道答案。">
   <title>雅思口语随听练习</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d3d50'/%3E%3Cpath d='M18 17h28v5H18zm0 12h20v5H18zm0 12h28v5H18z' fill='%23f6e2ad'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="./style.css?v=20261215-select1">
+  <link rel="stylesheet" href="./style.css?v=20261216-voices1">
   <script src="./recordings.js?v=20261215-select1" defer></script>
-  <script src="./app.js?v=20261215-select1" defer></script>
+  <script src="./playback.js?v=20261216-voices1" defer></script>
+  <script src="./app.js?v=20261216-voices1" defer></script>
 </head>
 <body>
   <div class="page-shell">
@@ -25,7 +26,7 @@
     <section class="hero" aria-labelledby="hero-title">
       
       <h1 id="hero-title">点开一道题，<br><em>听一遍，再自己说。</em></h1>
-      <p class="hero-copy">听一遍英文答案，遮住英文，再点详情里的“开始录音”录下自己的回答。每次录音都能单独回听。</p>
+      <p class="hero-copy">点列表里的播放键，先听题目，再听回答。遮住英文后，点「开始录音」试着自己说一遍。</p>
       <div class="hero-stats" aria-label="题库数量">
         <span><strong>234</strong> Part 1</span>
         <span><strong>53</strong> Part 2</span>
@@ -79,7 +80,7 @@
 
     <footer class="site-footer">
       <p>P1 已包含 29 道<a href="https://www.anxiaoya.com/#/topics" target="_blank" rel="noopener noreferrer">安小雅补问</a>，部分问法已润色。讲笑话按安小雅标为保留题，其他主题按 2026 年 9–12 月最终版大陆题库分类。P3 沿用对应 P2 的分类。</p>
-      <p>朗读使用你设备上的英文语音；不同手机和浏览器的声音会有所不同。</p>
+      <p id="voiceNote">英音示范由 Kokoro 合成。Emma 读题，George 示范回答。也可以在声音菜单中切换到设备语音。</p>
     </footer>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

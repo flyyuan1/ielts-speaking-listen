@@ -91,11 +91,7 @@ const els = {
 
 const state = {
   items: [], byId: new Map(), filter: 'priority', day: null,
-  query: '', origin: '', selectedId: null, voices: [],
-  rate: Number(localStorage.getItem('speaking-rate')) || 0.9,
-  questionVoiceName: localStorage.getItem('speaking-question-voice') || '',
-  answerVoiceName: localStorage.getItem('speaking-answer-voice') ?? localStorage.getItem('speaking-voice') ?? '',
-  speechToken: 0, speaking: false, paused: false,
+  query: '', origin: '', selectedId: null,
 };
 
 function el(tag, className = '', text = '') {
@@ -147,89 +143,8 @@ function showToast(message) {
   showToast.timer = setTimeout(() => els.toast.classList.remove('show'), 3000);
 }
 
-function setSpeechStatus(text) {
-  const status = document.querySelector('#audioStatus');
-  if (status) status.textContent = text;
-}
-
-function updatePauseButton() {
-  const button = document.querySelector('#pauseButton');
-  if (!button) return;
-  button.textContent = state.paused ? '继续' : '暂停';
-  button.disabled = !state.speaking;
-}
-
 function stopSpeech() {
-  state.speechToken += 1;
-  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  state.speaking = false;
-  state.paused = false;
-  updatePauseButton();
-  setSpeechStatus('已停止播放');
-}
-
-function splitSpeech(text) {
-  return text.replace(/\s*\n+\s*/g, ' ').trim().split(/(?<=[.!?])\s+(?=[A-Z])/).filter(Boolean);
-}
-
-function speak(text, kind = 'answer', nextAnswer = '') {
-  if (!recordings.allowPlayback()) return;
-  if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
-    showToast('这个浏览器没有提供语音朗读，请用 Chrome、Edge 或 Safari 打开。');
-    return;
-  }
-  if (!text?.trim()) return;
-  stopSpeech();
-  const chunks = splitSpeech(text);
-  const token = state.speechToken;
-  const label = kind === 'question' ? '题目' : '答案';
-  const voiceName = kind === 'question' ? state.questionVoiceName : state.answerVoiceName;
-  const voice = state.voices.find(v => v.name === voiceName);
-  state.speaking = true;
-  state.paused = false;
-  updatePauseButton();
-  chunks.forEach((chunk, index) => {
-    const utterance = new SpeechSynthesisUtterance(chunk);
-    utterance.lang = voice?.lang || 'en-GB';
-    if (voice) utterance.voice = voice;
-    utterance.rate = state.rate;
-    utterance.pitch = 1;
-    utterance.onstart = () => {
-      if (token !== state.speechToken) return;
-      setSpeechStatus(`正在朗读${label} · 第 ${index + 1}/${chunks.length} 句`);
-    };
-    utterance.onend = () => {
-      if (token !== state.speechToken || index !== chunks.length - 1) return;
-      if (nextAnswer) return speak(nextAnswer);
-      state.speaking = false;
-      state.paused = false;
-      updatePauseButton();
-      setSpeechStatus('播放结束。现在遮住英文，试着自己说一遍。');
-    };
-    utterance.onerror = event => {
-      if (token !== state.speechToken || event.error === 'canceled' || event.error === 'interrupted') return;
-      state.speaking = false;
-      updatePauseButton();
-      setSpeechStatus('语音未能播放。可以换一个英文声音后重试。');
-    };
-    window.speechSynthesis.speak(utterance);
-  });
-}
-
-function refreshVoices() {
-  if (!('speechSynthesis' in window)) return;
-  state.voices = window.speechSynthesis.getVoices().filter(v => /^en\b|^en[-_]/i.test(v.lang));
-  [
-    ['#questionVoiceSelect', state.questionVoiceName],
-    ['#answerVoiceSelect', state.answerVoiceName],
-  ].forEach(([selector, selectedName]) => {
-    const select = document.querySelector(selector);
-    if (!select) return;
-    select.replaceChildren();
-    select.add(new Option('系统默认英语', ''));
-    state.voices.forEach(v => select.add(new Option(`${v.name} (${v.lang})`, v.name)));
-    select.value = state.voices.some(v => v.name === selectedName) ? selectedName : '';
-  });
+  playback.stop();
 }
 
 function matchesOrigin(item, origin) {
@@ -277,7 +192,7 @@ function questionRow(item) {
   play.setAttribute('aria-label', `播放 ${item.id} 的英文题目和答案`);
   play.addEventListener('click', () => {
     selectItem(item.id, true);
-    speak(item.question, 'question', item.answer);
+    playback.play('q', 'a');
   });
   row.append(pick, play);
   const checkDate = state.day || (state.origin === extraTab && supplementDates.get(item.id));
@@ -361,7 +276,8 @@ function renderList() {
 }
 
 // Keep each passage in one text node so dictionary tools can read its spaces.
-function addWordPlayback(node, kind) {
+const spokenWords = /[A-Za-zé0-9]+(?:['’‐‑-][A-Za-zé0-9]+)*/g;
+function addWordPlayback(node, key, firstWord = 0) {
   const source = node.firstChild;
   if (!source || source.nodeType !== Node.TEXT_NODE) return;
   const text = source.data;
@@ -373,18 +289,20 @@ function addWordPlayback(node, kind) {
     if (event.target !== node || !window.getSelection()?.isCollapsed) return;
     const range = document.createRange();
     let offset = 0;
+    let word = firstWord;
     for (const sentence of sentences) {
-      for (const match of sentence.matchAll(/[A-Za-z0-9]+(?:['’‐‑-][A-Za-z0-9]+)*/g)) {
+      for (const match of sentence.matchAll(spokenWords)) {
         const start = offset + match.index;
         range.setStart(source, start);
         range.setEnd(source, start + match[0].length);
         for (const rect of range.getClientRects()) {
           if (event.clientX >= rect.left && event.clientX <= rect.right &&
               event.clientY >= rect.top && event.clientY <= rect.bottom) {
-            speak(sentence.slice(match.index).trimEnd(), kind);
+            playback.play(key, null, word, sentence.slice(match.index).trimEnd());
             return;
           }
         }
+        word++;
       }
       offset += sentence.length;
     }
@@ -395,7 +313,8 @@ function renderDetail(item) {
   els.detail.innerHTML = `<div class="reader-top"></div>
     <p class="reader-topic"></p><h2 class="reader-question"></h2><p class="reader-question-zh"></p>
     <div class="record-panel"></div>
-    <div class="cue-card" hidden><strong>题卡提示</strong><ul></ul></div>
+    <div class="cue-card" hidden><div class="cue-heading"><strong>题卡提示</strong>
+      <button type="button" id="playCue" class="listen-more">听提示</button></div><ul></ul></div>
     <div class="audio-panel">
       <button id="playAnswer" class="play-main" type="button">▶ 听英文答案</button>
       <button id="playQuestion" class="audio-secondary" type="button">听题目</button>
@@ -436,9 +355,11 @@ function renderDetail(item) {
     const card = els.detail.querySelector('.cue-card');
     card.hidden = false;
     const list = card.querySelector('ul');
+    let cueOffset = 0;
     item.cueCard.forEach((line, i) => {
       const li = el('li', '', line);
-      addWordPlayback(li, 'question');
+      addWordPlayback(li, 'c', cueOffset);
+      cueOffset += line.match(spokenWords).length;
       if (item.cueCardZh?.[i]) li.append(el('div', 'zh-note', item.cueCardZh[i]));
       list.append(li);
     });
@@ -449,19 +370,30 @@ function renderDetail(item) {
     const keywords = el('p', 'keywords');
     keywords.append(el('strong', '', '回忆关键词：'), document.createTextNode(item.keywords.join(' → ')));
     body.append(keywords);
+    let answerOffset = 0;
     item.paragraphs.forEach((paragraph, index) => {
-      body.append(el('p', 'answer-paragraph', paragraph));
+      const node = el('p', 'answer-paragraph', paragraph);
+      addWordPlayback(node, 'a', answerOffset);
+      answerOffset += paragraph.match(spokenWords).length;
+      body.append(node);
       if (item.cluesZh?.[index]) body.append(el('p', 'zh-note', item.cluesZh[index]));
     });
   } else {
-    body.append(el('p', 'short-answer', item.answer));
+    const node = el('p', 'short-answer', item.answer);
+    addWordPlayback(node, 'a');
+    body.append(node);
     if (item.ideaZh) body.append(el('p', 'zh-note', item.ideaZh));
     if (item.vocab) body.append(el('p', 'word-note', `词汇提示：${item.vocab}`));
   }
   const extra = els.detail.querySelector('#extraContent');
   if (item.part === 2 && item.extension) {
     const details = el('details', 'extension');
-    details.append(el('summary', '', '可选延伸 · 需要继续说时再用'), el('p', '', item.extension));
+    const listen = el('button', 'listen-more', '听延伸答案');
+    listen.type = 'button';
+    listen.id = 'playExtra';
+    const line = el('p', '', item.extension);
+    addWordPlayback(line, 'x');
+    details.append(el('summary', '', '可选延伸 · 需要继续说时再用'), listen, line);
     if (item.extensionZh) details.append(el('p', 'zh-note', item.extensionZh));
     extra.append(details);
   }
@@ -471,45 +403,8 @@ function renderDetail(item) {
     extra.append(note);
   }
 
-  addWordPlayback(els.detail.querySelector('.reader-question'), 'question');
-  els.detail.querySelectorAll('.short-answer, .answer-paragraph, .extension p:not(.zh-note)').forEach(node => addWordPlayback(node, 'answer'));
-  const supported = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
-  els.detail.querySelectorAll('.audio-panel button').forEach(button => { if (button.id !== 'stopButton') button.disabled = !supported; });
-  if (!supported) setSpeechStatus('此浏览器没有提供朗读功能。请换用 Chrome、Edge 或 Safari。');
-  els.detail.querySelector('#playAnswer').addEventListener('click', () => speak(item.answer));
-  els.detail.querySelector('#playQuestion').addEventListener('click', () => speak(item.question, 'question'));
-  els.detail.querySelector('#stopButton').addEventListener('click', stopSpeech);
-  els.detail.querySelector('#pauseButton').addEventListener('click', () => {
-    if (!state.speaking) return;
-    if (state.paused) {
-      window.speechSynthesis.resume();
-      state.paused = false;
-      setSpeechStatus('继续朗读');
-    } else {
-      window.speechSynthesis.pause();
-      state.paused = true;
-      setSpeechStatus('已暂停');
-    }
-    updatePauseButton();
-  });
-  const rateSelect = els.detail.querySelector('#rateSelect');
-  rateSelect.value = String(state.rate);
-  rateSelect.addEventListener('change', event => {
-    state.rate = Number(event.target.value);
-    localStorage.setItem('speaking-rate', String(state.rate));
-    showToast('语速已设置，下次播放生效。');
-  });
-  els.detail.querySelector('#questionVoiceSelect').addEventListener('change', event => {
-    state.questionVoiceName = event.target.value;
-    localStorage.setItem('speaking-question-voice', state.questionVoiceName);
-    showToast('题目声音已设置，下次播放生效。');
-  });
-  els.detail.querySelector('#answerVoiceSelect').addEventListener('change', event => {
-    state.answerVoiceName = event.target.value;
-    localStorage.setItem('speaking-answer-voice', state.answerVoiceName);
-    showToast('答案声音已设置，下次播放生效。');
-  });
-  refreshVoices();
+  addWordPlayback(els.detail.querySelector('.reader-question'), 'q');
+  playback.mount(item);
   els.detail.querySelector('#toggleAnswer').addEventListener('click', event => {
     const hidden = body.classList.toggle('hidden-english');
     event.target.textContent = hidden ? '显示英文' : '遮住英文';
@@ -574,18 +469,35 @@ function setFilter(filter, day = null, addRetained = false) {
   if (first) selectItem(first.id);
 }
 
-async function loadJSON(name) {
+async function loadJSON(name, signal) {
   const embedded = document.getElementById('offline-' + name);
   if (embedded) return JSON.parse(embedded.textContent);
-  const response = await fetch('./' + name + '.json?v=20261215-simple1');
+  const response = await fetch('./' + name + '.json?v=20261216-voices1', {signal});
   if (!response.ok) throw new Error(name + ' HTTP ' + response.status);
   return response.json();
 }
 
+async function loadVoices() {
+  if (document.getElementById('offline-data')) return null;
+  // A stalled index must not block practice or recording indefinitely.
+  const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 12000);
+  try {
+    return await loadJSON('voices', request.signal);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function init() {
   try {
-    const data = await loadJSON('data');
-    schedule = await loadJSON('schedule');
+    const [data, plan, voices] = await Promise.all([
+      loadJSON('data'), loadJSON('schedule'), loadVoices(),
+    ]);
+    schedule = plan;
+    playback.init(voices);
     for (const day of schedule) {
       const title = day.phase === 'foundation' ? day.title.split('／').at(-1) : day.title.replace('P2＋P3／', '');
       const option = new Option(day.date.slice(5).replace('-', '/') + '　' + title, day.date);
@@ -622,10 +534,6 @@ async function init() {
       selectItem(hashId);
     } else {
       setFilter('priority', todayInPlan().date);
-    }
-    if ('speechSynthesis' in window) {
-      refreshVoices();
-      window.speechSynthesis.onvoiceschanged = refreshVoices;
     }
   } catch (error) {
     els.detail.replaceChildren(el('div', 'reader-loading', `题库暂时载入失败：${error.message}。请刷新网页重试。`));
