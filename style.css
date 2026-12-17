@@ -110,6 +110,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .answer-body { padding-top: 4px; }
 .answer-paragraph { margin: 19px 0 0; color: #20384a; font: 18px/1.8 Georgia, "Times New Roman", serif; letter-spacing: .004em; }
 .answer-body.hidden-english .answer-paragraph, .answer-body.hidden-english .short-answer { display: none; }
+.answer-body.hidden-english + #extraContent .extension .speech-text { display: none; }
+.zh-note.answer-translation { margin: 12px 0 18px; padding-left: 2.15em; font-size: 15px; color: #485e68; line-height: 1.75; }
+.answer-translation li { padding-left: .3em; }
+.answer-translation li + li { margin-top: .32em; }
+.answer-translation li::marker { color: #9b5538; font: 600 13px Georgia, serif; }
 .short-answer { margin: 20px 0 12px; color: #20384a; font: 18px/1.8 Georgia, "Times New Roman", serif; }
 .zh-note { margin: 8px 0 0; padding-left: 12px; border-left: 2px solid #e8c5af; color: #5f686b; font-size: 14px; line-height: 1.75; }
 .keywords { margin: 13px 0 0; color: var(--muted); font-size: 12px; line-height: 1.75; }

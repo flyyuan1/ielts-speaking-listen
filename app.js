@@ -311,6 +311,13 @@ function addWordPlayback(node, key, firstWord = 0) {
   });
 }
 
+function translatedLines(lines) {
+  const list = el('ol', 'zh-note answer-translation');
+  list.setAttribute('aria-label', '逐句译文');
+  for (const line of lines) list.append(el('li', '', line));
+  return list;
+}
+
 function renderDetail(item) {
   els.detail.innerHTML = `<div class="reader-top"></div>
     <p class="reader-topic"></p><h2 class="reader-question"></h2><p class="reader-question-zh"></p>
@@ -320,7 +327,7 @@ function renderDetail(item) {
     <div class="audio-panel">
       <button id="playAnswer" class="play-main" type="button">▶ 听英文答案</button>
       <button id="playQuestion" class="audio-secondary" type="button">听题目</button>
-      <button id="pauseButton" class="audio-secondary" type="button" disabled>暂停</button>
+      <button id="pauseButton" class="audio-secondary" type="button" aria-keyshortcuts="Space" title="空格键暂停或继续" disabled>暂停</button>
       <button id="stopButton" class="audio-secondary" type="button">停止</button>
       <label class="audio-select">语速 <select id="rateSelect" aria-label="选择朗读语速">
         <option value="0.75">0.75×</option><option value="0.85">0.85×</option><option value="0.9">0.9×</option>
@@ -330,7 +337,7 @@ function renderDetail(item) {
         <label class="voice-choice">题目声音 <select id="questionVoiceSelect" aria-label="选择题目朗读声音"></select></label>
         <label class="voice-choice">答案声音 <select id="answerVoiceSelect" aria-label="选择答案朗读声音"></select></label>
       </div>
-      <div id="audioStatus" class="audio-status" role="status">点英文单词，从该词读到本句末尾。</div>
+      <div id="audioStatus" class="audio-status" role="status">点英文单词读到句末。按空格键暂停或继续。</div>
     </div>
     <div class="answer-header"><h3>参考答案</h3><div class="answer-tools"><button id="toggleAnswer" class="text-toggle" type="button">遮住英文</button></div></div>
     <div id="answerBody" class="answer-body"></div><div id="extraContent"></div>`;
@@ -378,13 +385,13 @@ function renderDetail(item) {
       addWordPlayback(node, 'a', answerOffset);
       answerOffset += paragraph.match(spokenWords).length;
       body.append(node);
-      if (item.cluesZh?.[index]) body.append(el('p', 'zh-note', item.cluesZh[index]));
+      body.append(translatedLines(item.answerZh[index]));
     });
   } else {
     const node = el('p', 'short-answer', item.answer);
     addWordPlayback(node, 'a');
     body.append(node);
-    if (item.ideaZh) body.append(el('p', 'zh-note', item.ideaZh));
+    body.append(translatedLines(item.answerZh[0]));
     if (item.vocab) body.append(el('p', 'word-note', `词汇提示：${item.vocab}`));
   }
   const extra = els.detail.querySelector('#extraContent');
@@ -396,7 +403,7 @@ function renderDetail(item) {
     const line = el('p', '', item.extension);
     addWordPlayback(line, 'x');
     details.append(el('summary', '', '可选延伸 · 需要继续说时再用'), listen, line);
-    if (item.extensionZh) details.append(el('p', 'zh-note', item.extensionZh));
+    details.append(translatedLines(item.extensionZh));
     extra.append(details);
   }
   if (item.provenance) {
@@ -410,6 +417,8 @@ function renderDetail(item) {
   els.detail.querySelector('#toggleAnswer').addEventListener('click', event => {
     const hidden = body.classList.toggle('hidden-english');
     event.target.textContent = hidden ? '显示英文' : '遮住英文';
+    // After a mouse click, Space should still control the clip while practising.
+    if (event.detail && !document.getElementById('pauseButton').disabled) event.target.blur();
   });
 }
 
@@ -475,7 +484,8 @@ function setFilter(filter, day = null, addRetained = false) {
 async function loadJSON(name, signal) {
   const embedded = document.getElementById('offline-' + name);
   if (embedded) return JSON.parse(embedded.textContent);
-  const response = await fetch('./' + name + '.json?v=20261216-voices1', {signal});
+  const version = name === 'data' ? '20261218-zh1' : '20261216-voices1';
+  const response = await fetch('./' + name + '.json?v=' + version, {signal});
   if (!response.ok) throw new Error(name + ' HTTP ' + response.status);
   return response.json();
 }

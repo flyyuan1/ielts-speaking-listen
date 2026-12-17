@@ -93,8 +93,14 @@ const recordings = (() => {
     return button;
   }
 
+  let lastPlayer = null;
   function pauseHistory() {
+    lastPlayer = null;
     panel?.querySelectorAll('audio').forEach(audio => audio.pause());
+  }
+
+  function historyPlayer() {
+    if (!active && lastPlayer?.isConnected && !lastPlayer.ended && !lastPlayer.error) return lastPlayer;
   }
 
   function allowPlayback() {
@@ -141,6 +147,7 @@ const recordings = (() => {
         return;
       }
       stopSpeech();
+      lastPlayer = audio;
       panel.querySelectorAll('audio').forEach(other => { if (other !== audio) other.pause(); });
     };
     const download = el('a', '', '下载');
@@ -286,7 +293,7 @@ const recordings = (() => {
   });
   window.addEventListener('pagehide', stop);
 
-  return {mount, leaveQuestion, allowPlayback, transact, save, list,
+  return {mount, leaveQuestion, allowPlayback, historyPlayer, transact, save, list,
     get: async id => unpack(await transact('readonly',s=>s.get(id))),
     refresh: () => panel && renderHistory(panel.dataset.question)};
 })();

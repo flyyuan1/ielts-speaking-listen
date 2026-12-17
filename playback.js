@@ -263,8 +263,26 @@ const playback = (() => {
     else if (!tracks.a && location.protocol !== 'file:') status('暂时使用设备语音，刷新后可重试 AI 语音。');
   }
 
+  function onSpace(event) {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229 ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        (event.code !== 'Space' && event.key !== ' ')) return;
+    const target = event.target;
+    if (target.isContentEditable || target.closest('input,textarea,select,summary,a,audio,video,[role="textbox"],[role="slider"]')) return;
+    // Keep a play button's focus after a click without starting the track again on Space.
+    if (target.closest('button') && !target.closest('.row-play,#playQuestion,#playAnswer,#playCue,#playExtra,#pauseButton')) return;
+    const player = recordings.historyPlayer();
+    if (!active && !player) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    if (active) pauseOrResume();
+    else if (!player.paused) player.pause();
+    else player.play().catch(() => showToast('请点录音旁的播放键重试。'));
+  }
+
   function init(index) {
     pack = index || {};
+    document.addEventListener('keydown', onSpace);
     if (canSpeak) synth.addEventListener?.('voiceschanged',updateVoices);
   }
   function refreshSettings() {
