@@ -6,7 +6,7 @@ window.pocket = (() => {
   const $ = id => document.getElementById(id);
   const codeKey = 'pocket-pair-v1', stamps = 'pocket-dates-v1', last = 'speaking-position';
   const gone = '00000000-0000-0000-0000-000000000000';
-  const valid = k => /^speaking-(practice:\d{4}-\d\d-\d\d:P[123]-F\d+(-Q\d+)?|p1-completed-202612(-234)?|narrator-(question|answer)|rate|position)$/.test(k);
+  const valid = k => /^speaking-(practice:(?:bank|\d{4}-\d\d-\d\d):P[123]-F\d+(-Q\d+)?|p1-completed-202612(-234)?|narrator-(question|answer)|rate|position)$/.test(k);
   const read = k => JSON.parse(localStorage.getItem(k) || '{}');
   const write = (k,v) => localStorage.setItem(k,JSON.stringify(v));
   const digest = s => crypto.subtle.digest('SHA-256',encoder.encode(s));
@@ -136,8 +136,7 @@ window.pocket = (() => {
     write(stamps,dates);
     if(updated){
       playback.refreshSettings();
-      for(const box of els.list.querySelectorAll('input[data-mark]'))box.checked=localStorage.getItem(box.dataset.mark)==='1';
-      if(state.day)refreshProgress();
+      refreshPracticeMarks();
     }
     resume();
     if(dirty){

@@ -44,7 +44,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .workspace { display: grid; grid-template-columns: minmax(310px, 390px) minmax(0, 1fr); gap: 20px; padding: 20px 0 48px; align-items: start; }
 .library, .reader { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow); }
 .library { padding: 21px 18px 18px; position: sticky; top: 16px; }
-.panel-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-bottom: 16px; }
+.panel-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 5px; margin-bottom: 16px; }
 .panel-heading h2 { margin: 5px 0 0; font: 700 22px/1.25 "Noto Serif SC", "Songti SC", Georgia, serif; }
 .result-count { color: var(--muted); white-space: nowrap; font-size: 12px; }
 .filter-tabs { display: flex; gap: 5px; padding: 4px; background: #f0f2ef; border-radius: 11px; }
@@ -248,7 +248,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .origin-badge.required { color: #284f71; background: #dae9f8; }
 .origin-badge.new { color: #8a431f; background: #f9e6d5; }
 .topic-heading .origin-badge { margin-left: auto; }
-.topic-heading .topic-count { margin-left: 0; min-width: 33px; text-align: right; }
+.topic-heading .topic-count { margin-left: 0; min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+.topic-count.complete, .practice-check:has(:checked) { color: #205946; font-weight: 700; }
 .topic-title { min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
 .day-topics { display: block; margin-bottom: 4px; color: var(--ink); text-wrap: pretty; }
 #addRetained { color: #205946; border-color: #c6ded6; }
@@ -264,7 +265,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 
 .question-row { gap: 6px; }
 .row-title { display: -webkit-box; white-space: normal; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.practice-check { flex: none; gap: 2px; padding: 4px 0; }
+.practice-check { flex: none; gap: 2px; padding: 4px 0; min-height: 44px; white-space: nowrap; }
+.practice-check input { cursor: pointer; }
 .record-main {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   flex: none; border: 1px solid #e5c5b4; color: #994528; background: #fff6ef;

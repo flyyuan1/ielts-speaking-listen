@@ -35,14 +35,32 @@ function carryOverPractice() {
   if (update) localStorage.setItem(added, '1');
 }
 
+// A bank mark belongs to a question, even when it has no scheduled date or
+// several reviews. Unchecking it must never erase a past day's practice.
+function practicedIds() {
+  const ids = new Set();
+  const overrides = new Map();
+  for (const key of Object.keys(localStorage)) {
+    if (!key.startsWith('speaking-practice:') || movedKeys.has(key)) continue;
+    const [,date,id] = key.split(':');
+    if (!state.byId.has(id)) continue;
+    const marked = localStorage.getItem(key) === '1';
+    if (date === 'bank') overrides.set(id, marked);
+    else if (marked) ids.add(id);
+  }
+  for (const [id,marked] of overrides) {
+    if (marked) ids.add(id);
+    else ids.delete(id);
+  }
+  return ids;
+}
+
 function unpracticedP1() {
   if (localStorage.getItem(offlineKey) === '1') return [];
   const completedOriginals = localStorage.getItem(oldOfflineKey) === '1';
+  const done = practicedIds();
   return state.items.filter(item => item.part === 1 && (!completedOriginals || item.supplement) &&
-    !schedule.some(day => {
-      const key = markKey(day.date, item.id);
-      return !movedKeys.has(key) && localStorage.getItem(key) === '1';
-    }));
+    !done.has(item.id));
 }
 
 function dailyPlan(entry, addRetained = false) {
@@ -182,6 +200,32 @@ function labelRowPlay(button, id) {
   button.setAttribute('aria-label', '播放 ' + id + (exam ? ' 的英文题目' : ' 的英文题目和答案'));
 }
 
+function updateBankCounts() {
+  const groups = els.list.querySelectorAll('.topic-group');
+  for (const group of groups) {
+    const done = group.querySelectorAll('input[data-mark]:checked').length;
+    const total = group.querySelectorAll('input[data-mark]').length;
+    const count = group.querySelector('.topic-count');
+    count.textContent = done + '/' + total;
+    count.title = '已练 ' + done + ' 题，共 ' + total + ' 题';
+    count.classList.toggle('complete', done === total);
+  }
+  const topics = groups.length && state.filter !== 'all' ? groups.length + ' 个主题 · ' : '';
+  const done = els.list.querySelectorAll('input[data-mark]:checked').length;
+  const total = els.list.querySelectorAll('input[data-mark]').length;
+  els.count.textContent = topics + '已练 ' + done + '/' + total + ' 题';
+}
+
+function refreshPracticeMarks() {
+  const bank = state.day ? null : practicedIds();
+  for (const box of els.list.querySelectorAll('input[data-mark]')) {
+    box.checked = bank ? bank.has(box.closest('.question-row').dataset.id) :
+      localStorage.getItem(box.dataset.mark) === '1';
+  }
+  if (state.day) refreshProgress();
+  else updateBankCounts();
+}
+
 function questionRow(item) {
   const row = el('div', 'question-row' + (item.id === state.selectedId ? ' selected' : ''));
   row.dataset.id = item.id;
@@ -204,28 +248,36 @@ function questionRow(item) {
     playback.play('q', practiceMode === 'exam' ? null : 'a');
   });
   row.append(pick, play);
-  const checkDate = state.day || (state.origin === extraTab && supplementDates.get(item.id));
-  if (checkDate) {
-    const label = el('label', 'practice-check');
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    const key = markKey(checkDate, item.id);
-    box.checked = localStorage.getItem(key) === '1';
-    box.dataset.mark = key;
-    box.setAttribute('aria-label', '标记完成 ' + item.id);
-    box.addEventListener('change', () => {
-      if (box.checked) localStorage.setItem(key, '1');
-      else localStorage.removeItem(key);
+  const label = el('label', 'practice-check');
+  const box = document.createElement('input');
+  box.type = 'checkbox';
+  const bankKey = markKey('bank', item.id);
+  const key = state.day ? markKey(state.day, item.id) : bankKey;
+  box.dataset.mark = key;
+  box.setAttribute('aria-label', '标记完成 ' + item.id);
+  box.addEventListener('change', () => {
+    if (key === bankKey) {
+      localStorage.setItem(key, box.checked ? '1' : '0');
       window.pocket?.change(key);
-      if (!state.day) return;
-      refreshProgress();
-      if (box.checked && item.part === 1 && !activeDay.ids.some(id => id.startsWith('P3-')) && !unpracticedP1().length) {
-        setFilter('priority', state.day);
+      updateBankCounts();
+      return;
+    }
+    if (box.checked) {
+      localStorage.setItem(key, '1');
+      // A new daily practice counts again after a manual bank reset.
+      if (localStorage.getItem(bankKey) === '0') {
+        localStorage.removeItem(bankKey);
+        window.pocket?.change(bankKey);
       }
-    });
-    label.append(box, '已练');
-    row.append(label);
-  }
+    } else localStorage.removeItem(key);
+    window.pocket?.change(key);
+    refreshProgress();
+    if (box.checked && item.part === 1 && !activeDay.ids.some(id => id.startsWith('P3-')) && !unpracticedP1().length) {
+      setFilter('priority', state.day);
+    }
+  });
+  label.append(box, '已练');
+  row.append(label);
   return row;
 }
 
@@ -272,17 +324,15 @@ function renderList() {
       details.append(summary);
       details.open = Boolean(state.query);
       fragment.append(details);
-      group = { details, count, size: 0 };
+      group = details;
       groups.set(key, group);
     }
-    group.details.append(row);
-    group.size++;
+    group.append(row);
   }
-  for (const group of groups.values()) group.count.textContent = group.size + ' 题';
-  const topicCount = groups.size && state.filter !== 'all' ? groups.size + ' 个主题 · ' : '';
-  els.count.textContent = topicCount + items.length + ' 题';
+  if (state.day) els.count.textContent = items.length + ' 题';
   if (!items.length) fragment.append(el('div', 'empty-list', '没有找到对应题目。可以换个关键词或切到“全部”。'));
   els.list.replaceChildren(fragment);
+  refreshPracticeMarks();
   els.list.scrollTop = 0;
 }
 
@@ -537,7 +587,6 @@ function setFilter(filter, day = null, addRetained = false) {
       if (topics.length) guide.append(el('strong', 'day-topics', [...new Set(topics)].join('、')));
     }
     guide.append(document.createTextNode(entry.minutes + ' 分钟 · ' + entry.guide));
-    refreshProgress();
   }
   renderList();
   const first = getCandidates()[0];
@@ -641,4 +690,7 @@ window.addEventListener('hashchange', () => {
   selectItem(id);
 });
 window.addEventListener('beforeunload', stopSpeech);
+window.addEventListener('storage', event => {
+  if (event.key?.startsWith('speaking-practice:')) refreshPracticeMarks();
+});
 init();
