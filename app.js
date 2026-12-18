@@ -7,6 +7,10 @@ const extraTab = '补问';
 const originOrder = ['必考题', '保留题', '新题'];
 const originStyles = ['required', 'retained', 'new'];
 const movedKeys = new Set();
+const recallKey = 'speaking-recall-mode';
+const modes = {keywords:'关键词', chinese:'中文思路', exam:'考场模拟', full:'完整答案'};
+const savedMode = localStorage.getItem(recallKey);
+let practiceMode = Object.keys(modes).includes(savedMode) ? savedMode : 'keywords';
 
 // Keep the original date's record. Only copy a moved main task, never a review.
 function carryOverPractice() {
@@ -50,7 +54,7 @@ function dailyPlan(entry, addRetained = false) {
     if (entry.phase === 'discussion') return entry;
     const follow = state.items.filter(item => item.id.startsWith(card.replace('P2-', 'P3-') + '-Q')).map(item => item.id);
     return {...entry, ids: [...entry.review, card, ...follow],
-      guide: 'P1 已练完。先复答昨日小问，回忆昨天题卡的三个关键词，再练今天的一张 P2 和同主题 P3。'};
+      guide: 'P1 已练完。先复答昨日小问，回忆昨天题卡的关键词，再练今天的一张 P2 和同主题 P3。'};
   }
   if (entry.phase === 'foundation') {
     if (entry.date < '2026-12-14') return entry;
@@ -166,10 +170,16 @@ function getCandidates() {
   if (state.query) {
     const q = state.query.toLocaleLowerCase();
     candidates = candidates.filter(item => [item.id, item.topic, item.question, item.questionZh, item.answer, item.origin,
-      item.supplement, item.supplement && ('安小雅 补问 第' + (item.priority === 1 ? '一' : '二') + '优先级')]
+      ...item.recall.flat(), item.supplement, item.supplement && ('安小雅 补问 第' + (item.priority === 1 ? '一' : '二') + '优先级')]
       .some(value => String(value || '').toLocaleLowerCase().includes(q)));
   }
   return candidates;
+}
+
+function labelRowPlay(button, id) {
+  const exam = practiceMode === 'exam';
+  button.title = exam ? '只播放英文题目' : '依次播放英文题目和答案';
+  button.setAttribute('aria-label', '播放 ' + id + (exam ? ' 的英文题目' : ' 的英文题目和答案'));
 }
 
 function questionRow(item) {
@@ -188,11 +198,10 @@ function questionRow(item) {
   pick.addEventListener('click', () => selectItem(item.id, true));
   const play = el('button', 'row-play', '▶');
   play.type = 'button';
-  play.title = '依次播放英文题目和答案';
-  play.setAttribute('aria-label', `播放 ${item.id} 的英文题目和答案`);
+  labelRowPlay(play, item.id);
   play.addEventListener('click', () => {
     selectItem(item.id, true);
-    playback.play('q', 'a');
+    playback.play('q', practiceMode === 'exam' ? null : 'a');
   });
   row.append(pick, play);
   const checkDate = state.day || (state.origin === extraTab && supplementDates.get(item.id));
@@ -318,12 +327,67 @@ function translatedLines(lines) {
   return list;
 }
 
+function applyMode() {
+  const root = els.detail;
+  root.dataset.mode = practiceMode;
+  for (const button of root.querySelectorAll('.mode-choice')) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === practiceMode));
+  }
+  const full = practiceMode === 'full';
+  const exam = practiceMode === 'exam';
+  const recall = root.querySelector('.recall');
+  recall.hidden = exam;
+  recall.classList.toggle('zh-only', practiceMode === 'chinese' ||
+    (full && root.querySelector('#answerBody').classList.contains('hidden-english')));
+  // Keep the script close to its controls in full mode; put hints first during recall.
+  root.querySelector(full ? '#extraContent' : '.cue-card').after(recall);
+  for (const node of root.querySelectorAll('.answer-header,#answerBody,#extraContent')) node.hidden = !full;
+  for (const node of root.querySelectorAll('.reader-topic,.reader-question-zh,.tag.story,.provenance,.cue-card .zh-note,#playAnswer,.answer-voice')) node.hidden = exam;
+}
+
+function mountRecall(item) {
+  const controls = els.detail.querySelector('.practice-modes');
+  for (const [mode,label] of Object.entries(modes)) {
+    const button = el('button','mode-choice',label);
+    button.type = 'button';
+    button.dataset.mode = mode;
+    button.addEventListener('click', event => {
+      if (event.detail) button.blur();
+      if (mode === practiceMode) return;
+      const changeAudio = mode === 'exam' || practiceMode === 'exam';
+      if (mode === 'exam') stopSpeech();
+      practiceMode = mode;
+      localStorage.setItem(recallKey,mode);
+      applyMode();
+      if (changeAudio) {
+        for (const row of els.list.querySelectorAll('.question-row')) {
+          labelRowPlay(row.querySelector('.row-play'), row.dataset.id);
+        }
+      }
+    });
+    controls.append(button);
+  }
+  const list = els.detail.querySelector('.recall-list');
+  for (const [zh,en] of item.recall) {
+    const step = el('li');
+    const phrase = el('span', 'recall-en', en);
+    phrase.lang = 'en';
+    step.append(el('span','recall-zh',zh), phrase);
+    list.append(step);
+  }
+  applyMode();
+}
+
 function renderDetail(item) {
-  els.detail.innerHTML = `<div class="reader-top"></div>
+  els.detail.innerHTML = `<div class="practice-modes" role="group" aria-label="练习模式"></div>
+    <div class="reader-top"></div>
     <p class="reader-topic"></p><h2 class="reader-question"></h2><p class="reader-question-zh"></p>
     <div class="record-panel"></div>
     <div class="cue-card" hidden><div class="cue-heading"><strong>题卡提示</strong>
       <button type="button" id="playCue" class="listen-more">听提示</button></div><ul></ul></div>
+    <section class="recall" aria-label="答题思路">
+      <h3>答题思路</h3><ol class="recall-list"></ol>
+    </section>
     <div class="audio-panel">
       <button id="playAnswer" class="play-main" type="button">▶ 听英文答案</button>
       <button id="playQuestion" class="audio-secondary" type="button">听题目</button>
@@ -335,9 +399,9 @@ function renderDetail(item) {
       </select></label>
       <div class="voice-settings">
         <label class="voice-choice">题目声音 <select id="questionVoiceSelect" aria-label="选择题目朗读声音"></select></label>
-        <label class="voice-choice">答案声音 <select id="answerVoiceSelect" aria-label="选择答案朗读声音"></select></label>
+        <label class="voice-choice answer-voice">答案声音 <select id="answerVoiceSelect" aria-label="选择答案朗读声音"></select></label>
       </div>
-      <div id="audioStatus" class="audio-status" role="status">点英文单词读到句末。按空格键暂停或继续。</div>
+      <div id="audioStatus" class="audio-status" role="status">点题目或原文中的单词读到句末。按空格键暂停或继续。</div>
     </div>
     <div class="answer-header"><h3>参考答案</h3><div class="answer-tools"><button id="toggleAnswer" class="text-toggle" type="button">遮住英文</button></div></div>
     <div id="answerBody" class="answer-body"></div><div id="extraContent"></div>`;
@@ -376,9 +440,6 @@ function renderDetail(item) {
 
   const body = els.detail.querySelector('#answerBody');
   if (item.part === 2) {
-    const keywords = el('p', 'keywords');
-    keywords.append(el('strong', '', '回忆关键词：'), document.createTextNode(item.keywords.join(' → ')));
-    body.append(keywords);
     let answerOffset = 0;
     item.paragraphs.forEach((paragraph, index) => {
       const node = el('p', 'answer-paragraph', paragraph);
@@ -413,9 +474,11 @@ function renderDetail(item) {
   }
 
   addWordPlayback(els.detail.querySelector('.reader-question'), 'q');
+  mountRecall(item);
   playback.mount(item);
   els.detail.querySelector('#toggleAnswer').addEventListener('click', event => {
     const hidden = body.classList.toggle('hidden-english');
+    applyMode();
     event.target.textContent = hidden ? '显示英文' : '遮住英文';
     // After a mouse click, Space should still control the clip while practising.
     if (event.detail && !document.getElementById('pauseButton').disabled) event.target.blur();
@@ -484,7 +547,7 @@ function setFilter(filter, day = null, addRetained = false) {
 async function loadJSON(name, signal) {
   const embedded = document.getElementById('offline-' + name);
   if (embedded) return JSON.parse(embedded.textContent);
-  const version = name === 'data' ? '20261218-zh1' : '20261216-voices1';
+  const version = name === 'data' ? '20261218-recall1' : '20261216-voices1';
   const response = await fetch('./' + name + '.json?v=' + version, {signal});
   if (!response.ok) throw new Error(name + ' HTTP ' + response.status);
   return response.json();
@@ -569,7 +632,13 @@ document.querySelector('#todayBtn').addEventListener('click', () => setFilter('p
 els.search.addEventListener('input', event => { state.query = event.target.value.trim(); renderList(); });
 window.addEventListener('hashchange', () => {
   const id = decodeURIComponent(location.hash.slice(1));
-  if (state.byId.has(id) && id !== state.selectedId) selectItem(id);
+  const item = state.byId.get(id);
+  if (!item || id === state.selectedId) return;
+  const selector = `.question-row[data-id="${CSS.escape(id)}"]`;
+  if (!els.list.querySelector(selector)) setFilter(String(item.part));
+  const group = els.list.querySelector(selector)?.closest('details');
+  if (group) group.open = true;
+  selectItem(id);
 });
 window.addEventListener('beforeunload', stopSpeech);
 init();

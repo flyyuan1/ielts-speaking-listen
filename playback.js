@@ -60,7 +60,7 @@ const playback = (() => {
     if (active !== job) return;
     if (job.next) return start(job.next);
     if (job.word != null) return stop('本句播放结束。');
-    stop(job.key === 'a' ? '播放结束。现在遮住英文，试着自己说一遍。' : labels[job.key] + '播放结束。');
+    stop(job.key === 'a' ? '播放结束。试着用自己的话说一遍。' : labels[job.key] + '播放结束。');
   }
 
   function useSystem(job, fallback = false) {
